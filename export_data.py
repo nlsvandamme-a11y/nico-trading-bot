@@ -9,13 +9,17 @@ import pathlib
 import sys
 from datetime import datetime
 
+import companies
 import config
+import explain
 import portfolio as pf
 import weekend_run as wr
 
 
 def clean(x):
-    """JSON strict : NaN/inf deviennent null (le navigateur refuse NaN)."""
+    """JSON strict : NaN/inf deviennent null (le navigateur refuse NaN) ; types numpy convertis."""
+    if hasattr(x, "item") and not isinstance(x, (dict, list)):
+        x = x.item()
     if isinstance(x, float) and not math.isfinite(x):
         return None
     if isinstance(x, dict):
@@ -39,6 +43,13 @@ def main(demo: bool):
         positions.append({"ticker": t, "qty": p["qty"], "entry": p["entry"], "price": px,
                           "stop": p["stop"], "pnl": (px - p["entry"]) * p["qty"],
                           "pnl_pct": px / p["entry"] - 1})
+    details = {}
+    for r in ranked:
+        sig = explain.all_signals(r, r.get("info"), r.get("consensus"))
+        ident = companies.identity(r["ticker"], (r.get("info") or {}).get("longName"))
+        details[r["ticker"]] = {**ident, "signals": sig, "series": r.get("series"),
+                                "sma50": r["f"]["sma50"], "sma200": r["f"]["sma200"], "atr": r["f"]["atr"],
+                                "score": r["score"], "tech": r["tech"], "fund": r["fund"], "cons": r["cons"]}
     out = {
         "generated": datetime.now().isoformat(timespec="minutes"),
         "demo": demo,
@@ -47,6 +58,7 @@ def main(demo: bool):
                       "perf": eq / config.CAPITAL - 1, "positions": positions,
                       "curve": state["equity"], "stats": pf.stats(state)},
         "orders": orders,
+        "details": details,
         "ranking": [{"ticker": r["ticker"], "score": r["score"], "tech": r["tech"],
                      "fund": r["fund"], "cons": r["cons"], "price": r["f"]["price"]} for r in ranked],
         "rules": {"max_positions": config.MAX_POSITIONS, "max_weight": config.MAX_WEIGHT,

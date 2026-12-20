@@ -18,5 +18,5 @@ WATCHLIST = [
     # Europe
     "ASML.AS", "MC.PA", "OR.PA", "SAP.DE", "SU.PA", "AIR.PA", "ABI.BR", "UCB.BR",
     # ETF
-    "IWDA.AS", "VWCE.DE", "CSPX.AS", "EUNL.DE",
+    "IWDA.AS", "VWCE.DE", "CSPX.AS",
 ]

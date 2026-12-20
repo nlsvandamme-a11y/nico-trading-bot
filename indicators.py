@@ -51,3 +51,20 @@ def technical_features(df: pd.DataFrame) -> dict | None:
     if not all(math.isfinite(v) for v in feats.values()):
         return None  # donnees incompletes : on ecarte le titre plutot que d'inventer un score
     return feats
+
+
+def chart_series(df: pd.DataFrame, n: int = 180) -> dict | None:
+    """Derniers cours + moyennes mobiles 50 et 200 jours, pour le graphique de l'appli."""
+    if df is None:
+        return None
+    df = df.dropna(subset=["Open", "High", "Low", "Close"])
+    if len(df) < 210:
+        return None
+    c = df["Close"]
+    tail = pd.DataFrame({"close": c, "sma50": sma(c, 50), "sma200": sma(c, 200)}).iloc[-n:]
+    if tail.isna().any().any():
+        return None
+    return {"dates": [d.strftime("%Y-%m-%d") for d in tail.index],
+            "close": [round(float(v), 2) for v in tail["close"]],
+            "sma50": [round(float(v), 2) for v in tail["sma50"]],
+            "sma200": [round(float(v), 2) for v in tail["sma200"]]}

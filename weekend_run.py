@@ -40,7 +40,11 @@ def analyse(ticker, demo=False, i=0, execution=False):
     co = scoring.consensus_score(cons, f["price"])
     return {"ticker": ticker, "f": f, "tech": t, "fund": fu, "cons": co,
             "score": scoring.global_score(t, fu, co),
-            "next_open": next_open, "next_close": next_close}
+            "next_open": next_open, "next_close": next_close,
+            "series": indicators.chart_series(hist),
+            "info": {k: info.get(k) for k in ("trailingPE", "forwardPE", "returnOnEquity", "debtToEquity",
+                                              "revenueGrowth", "profitMargins", "longName")} if info else None,
+            "consensus": cons}
 
 
 def build_portfolio(ranked):
