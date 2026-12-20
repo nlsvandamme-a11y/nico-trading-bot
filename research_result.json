@@ -1,0 +1,633 @@
+{
+  "meta": {
+    "universe_size": 527,
+    "requested": 561,
+    "synthetic": false
+  },
+  "retenue_par_la_regle": "Objectif graphique minimal 10 %",
+  "variantes": [
+    {
+      "variante": "Référence V7",
+      "reglages": {},
+      "periodes": {
+        "calibrage": {
+          "net_return": 0.010492500000000016,
+          "annualized_return": 0.0034909232911530808,
+          "max_drawdown": -0.02389387406285215,
+          "avg_exposure": 0.05792838278606255,
+          "peak_exposure": 0.18301305213365449,
+          "mean_positions": 2.174135723431498,
+          "executed_buys": 37,
+          "closed_trades": 34,
+          "win_rate": 0.4117647058823529,
+          "fees_eur": 41.1,
+          "weeks_with_candidates": 64,
+          "weeks_with_buy_plan": 45,
+          "weeks_candidates_but_no_buy_plan": 19,
+          "annual_returns": {
+            "2021": 0.018510000000000026,
+            "2022": -0.009853118771538827,
+            "2023": 0.0020010421681460056
+          },
+          "benchmarks_total_return_eur": {
+            "S&P 500": 0.4569946586724436,
+            "Nasdaq-100": 0.4576713301304005,
+            "CAC 40": 0.3436277837877517
+          },
+          "raisons_de_rejet": {
+            "tendance": 42056,
+            "indice": 24890,
+            "potentiel_insuffisant": 11093,
+            "objectif_absent": 4497
+          }
+        },
+        "validation": {
+          "net_return": 0.02338550000000006,
+          "annualized_return": 0.011633186208886093,
+          "max_drawdown": -0.016124040333871048,
+          "avg_exposure": 0.06074577835203106,
+          "peak_exposure": 0.1568164273907945,
+          "mean_positions": 2.2065009560229445,
+          "executed_buys": 26,
+          "closed_trades": 23,
+          "win_rate": 0.43478260869565216,
+          "fees_eur": 29.63,
+          "weeks_with_candidates": 46,
+          "weeks_with_buy_plan": 34,
+          "weeks_candidates_but_no_buy_plan": 12,
+          "annual_returns": {
+            "2024": 0.01773799999999981,
+            "2025": 0.005549070585946447
+          },
+          "benchmarks_total_return_eur": {
+            "S&P 500": 0.3928476371161289,
+            "Nasdaq-100": 0.4403122271552311,
+            "CAC 40": 0.07551075589630152
+          },
+          "raisons_de_rejet": {
+            "tendance": 37153,
+            "potentiel_insuffisant": 8283,
+            "indice": 5909,
+            "objectif_absent": 3896
+          }
+        }
+      }
+    },
+    {
+      "variante": "Score d'entrée 75",
+      "reglages": {
+        "MIN_SCORE": 75
+      },
+      "periodes": {
+        "calibrage": {
+          "net_return": 0.007797999999999972,
+          "annualized_return": 0.00259675852060659,
+          "max_drawdown": -0.02711979720304969,
+          "avg_exposure": 0.06375201688022775,
+          "peak_exposure": 0.19901993968907494,
+          "mean_positions": 2.3597951344430217,
+          "executed_buys": 41,
+          "closed_trades": 37,
+          "win_rate": 0.3783783783783784,
+          "fees_eur": 45.45,
+          "weeks_with_candidates": 66,
+          "weeks_with_buy_plan": 49,
+          "weeks_candidates_but_no_buy_plan": 17,
+          "annual_returns": {
+            "2021": 0.021768499999999857,
+            "2022": -0.014732299928995496,
+            "2023": 0.0010752789641164107
+          },
+          "benchmarks_total_return_eur": {
+            "S&P 500": 0.4569946586724436,
+            "Nasdaq-100": 0.4576713301304005,
+            "CAC 40": 0.3436277837877517
+          },
+          "raisons_de_rejet": {
+            "tendance": 42056,
+            "indice": 24890,
+            "potentiel_insuffisant": 11093,
+            "objectif_absent": 4497
+          }
+        },
+        "validation": {
+          "net_return": 0.01512900000000017,
+          "annualized_return": 0.007541284700510298,
+          "max_drawdown": -0.019278074476511642,
+          "avg_exposure": 0.06598322637179833,
+          "peak_exposure": 0.1730229079679122,
+          "mean_positions": 2.3862332695984705,
+          "executed_buys": 30,
+          "closed_trades": 26,
+          "win_rate": 0.38461538461538464,
+          "fees_eur": 33.52,
+          "weeks_with_candidates": 49,
+          "weeks_with_buy_plan": 38,
+          "weeks_candidates_but_no_buy_plan": 11,
+          "annual_returns": {
+            "2024": 0.012739500000000126,
+            "2025": 0.002359441890041891
+          },
+          "benchmarks_total_return_eur": {
+            "S&P 500": 0.3928476371161289,
+            "Nasdaq-100": 0.4403122271552311,
+            "CAC 40": 0.07551075589630152
+          },
+          "raisons_de_rejet": {
+            "tendance": 37153,
+            "potentiel_insuffisant": 8283,
+            "indice": 5909,
+            "objectif_absent": 3896
+          }
+        }
+      }
+    },
+    {
+      "variante": "Score d'entrée 70",
+      "reglages": {
+        "MIN_SCORE": 70
+      },
+      "periodes": {
+        "calibrage": {
+          "net_return": 0.007386000000000115,
+          "annualized_return": 0.0024598967777034186,
+          "max_drawdown": -0.027130721280627323,
+          "avg_exposure": 0.0655208639488036,
+          "peak_exposure": 0.1991004822942114,
+          "mean_positions": 2.436619718309859,
+          "executed_buys": 42,
+          "closed_trades": 38,
+          "win_rate": 0.3684210526315789,
+          "fees_eur": 46.31,
+          "weeks_with_candidates": 69,
+          "weeks_with_buy_plan": 51,
+          "weeks_candidates_but_no_buy_plan": 18,
+          "annual_returns": {
+            "2021": 0.02135599999999993,
+            "2022": -0.014738249934400871,
+            "2023": 0.0010762166067277423
+          },
+          "benchmarks_total_return_eur": {
+            "S&P 500": 0.4569946586724436,
+            "Nasdaq-100": 0.4576713301304005,
+            "CAC 40": 0.3436277837877517
+          },
+          "raisons_de_rejet": {
+            "tendance": 42056,
+            "indice": 24890,
+            "potentiel_insuffisant": 11093,
+            "objectif_absent": 4497
+          }
+        },
+        "validation": {
+          "net_return": 0.015410499999999994,
+          "annualized_return": 0.007681068646261391,
+          "max_drawdown": -0.019278074476511642,
+          "avg_exposure": 0.06795196507029629,
+          "peak_exposure": 0.1730229079679122,
+          "mean_positions": 2.462715105162524,
+          "executed_buys": 31,
+          "closed_trades": 27,
+          "win_rate": 0.4074074074074074,
+          "fees_eur": 34.58,
+          "weeks_with_candidates": 52,
+          "weeks_with_buy_plan": 39,
+          "weeks_candidates_but_no_buy_plan": 13,
+          "annual_returns": {
+            "2024": 0.012739500000000126,
+            "2025": 0.0026374008320992903
+          },
+          "benchmarks_total_return_eur": {
+            "S&P 500": 0.3928476371161289,
+            "Nasdaq-100": 0.4403122271552311,
+            "CAC 40": 0.07551075589630152
+          },
+          "raisons_de_rejet": {
+            "tendance": 37153,
+            "potentiel_insuffisant": 8283,
+            "indice": 5909,
+            "objectif_absent": 3896
+          }
+        }
+      }
+    },
+    {
+      "variante": "Score d'entrée 65",
+      "reglages": {
+        "MIN_SCORE": 65
+      },
+      "periodes": {
+        "calibrage": {
+          "net_return": 0.007386000000000115,
+          "annualized_return": 0.0024598967777034186,
+          "max_drawdown": -0.027130721280627323,
+          "avg_exposure": 0.0655208639488036,
+          "peak_exposure": 0.1991004822942114,
+          "mean_positions": 2.436619718309859,
+          "executed_buys": 42,
+          "closed_trades": 38,
+          "win_rate": 0.3684210526315789,
+          "fees_eur": 46.31,
+          "weeks_with_candidates": 69,
+          "weeks_with_buy_plan": 51,
+          "weeks_candidates_but_no_buy_plan": 18,
+          "annual_returns": {
+            "2021": 0.02135599999999993,
+            "2022": -0.014738249934400871,
+            "2023": 0.0010762166067277423
+          },
+          "benchmarks_total_return_eur": {
+            "S&P 500": 0.4569946586724436,
+            "Nasdaq-100": 0.4576713301304005,
+            "CAC 40": 0.3436277837877517
+          },
+          "raisons_de_rejet": {
+            "tendance": 42056,
+            "indice": 24890,
+            "potentiel_insuffisant": 11093,
+            "objectif_absent": 4497
+          }
+        },
+        "validation": {
+          "net_return": 0.015410499999999994,
+          "annualized_return": 0.007681068646261391,
+          "max_drawdown": -0.019278074476511642,
+          "avg_exposure": 0.06795196507029629,
+          "peak_exposure": 0.1730229079679122,
+          "mean_positions": 2.462715105162524,
+          "executed_buys": 31,
+          "closed_trades": 27,
+          "win_rate": 0.4074074074074074,
+          "fees_eur": 34.58,
+          "weeks_with_candidates": 52,
+          "weeks_with_buy_plan": 39,
+          "weeks_candidates_but_no_buy_plan": 13,
+          "annual_returns": {
+            "2024": 0.012739500000000126,
+            "2025": 0.0026374008320992903
+          },
+          "benchmarks_total_return_eur": {
+            "S&P 500": 0.3928476371161289,
+            "Nasdaq-100": 0.4403122271552311,
+            "CAC 40": 0.07551075589630152
+          },
+          "raisons_de_rejet": {
+            "tendance": 37153,
+            "potentiel_insuffisant": 8283,
+            "indice": 5909,
+            "objectif_absent": 3896
+          }
+        }
+      }
+    },
+    {
+      "variante": "Objectif graphique minimal 15 %",
+      "reglages": {
+        "MIN_TECH_UPSIDE": 0.15
+      },
+      "periodes": {
+        "calibrage": {
+          "net_return": 0.02555149999999995,
+          "annualized_return": 0.008459203988029573,
+          "max_drawdown": -0.03288361712021759,
+          "avg_exposure": 0.08637841942911523,
+          "peak_exposure": 0.18371702986850158,
+          "mean_positions": 3.176696542893726,
+          "executed_buys": 49,
+          "closed_trades": 44,
+          "win_rate": 0.4090909090909091,
+          "fees_eur": 56.23,
+          "weeks_with_candidates": 83,
+          "weeks_with_buy_plan": 60,
+          "weeks_candidates_but_no_buy_plan": 23,
+          "annual_returns": {
+            "2021": 0.017404500000000045,
+            "2022": -0.013155043053180937,
+            "2023": 0.021444781256956258
+          },
+          "benchmarks_total_return_eur": {
+            "S&P 500": 0.4569946586724436,
+            "Nasdaq-100": 0.4576713301304005,
+            "CAC 40": 0.3436277837877517
+          },
+          "raisons_de_rejet": {
+            "tendance": 42056,
+            "indice": 24890,
+            "potentiel_insuffisant": 10910,
+            "objectif_absent": 4497
+          }
+        },
+        "validation": {
+          "net_return": 0.06255600000000006,
+          "annualized_return": 0.03082499026062613,
+          "max_drawdown": -0.023486326550750225,
+          "avg_exposure": 0.10443240141502276,
+          "peak_exposure": 0.2125620866841773,
+          "mean_positions": 3.407265774378585,
+          "executed_buys": 39,
+          "closed_trades": 35,
+          "win_rate": 0.45714285714285713,
+          "fees_eur": 48.89,
+          "weeks_with_candidates": 66,
+          "weeks_with_buy_plan": 49,
+          "weeks_candidates_but_no_buy_plan": 17,
+          "annual_returns": {
+            "2024": 0.03315299999999999,
+            "2025": 0.028459482767799082
+          },
+          "benchmarks_total_return_eur": {
+            "S&P 500": 0.3928476371161289,
+            "Nasdaq-100": 0.4403122271552311,
+            "CAC 40": 0.07551075589630152
+          },
+          "raisons_de_rejet": {
+            "tendance": 37153,
+            "potentiel_insuffisant": 8178,
+            "indice": 5909,
+            "objectif_absent": 3896
+          }
+        }
+      }
+    },
+    {
+      "variante": "Objectif graphique minimal 10 %",
+      "reglages": {
+        "MIN_TECH_UPSIDE": 0.1
+      },
+      "periodes": {
+        "calibrage": {
+          "net_return": 0.05078999999999989,
+          "annualized_return": 0.01667805538874023,
+          "max_drawdown": -0.02894705683316312,
+          "avg_exposure": 0.11288088748769047,
+          "peak_exposure": 0.22956335099440228,
+          "mean_positions": 4.11651728553137,
+          "executed_buys": 63,
+          "closed_trades": 58,
+          "win_rate": 0.46551724137931033,
+          "fees_eur": 72.81,
+          "weeks_with_candidates": 108,
+          "weeks_with_buy_plan": 76,
+          "weeks_candidates_but_no_buy_plan": 32,
+          "annual_returns": {
+            "2021": 0.022811000000000137,
+            "2022": 0.006885436312280557,
+            "2023": 0.020329590567978784
+          },
+          "benchmarks_total_return_eur": {
+            "S&P 500": 0.4569946586724436,
+            "Nasdaq-100": 0.4576713301304005,
+            "CAC 40": 0.3436277837877517
+          },
+          "raisons_de_rejet": {
+            "tendance": 42056,
+            "indice": 24890,
+            "potentiel_insuffisant": 10407,
+            "objectif_absent": 4497
+          }
+        },
+        "validation": {
+          "net_return": 0.05686849999999999,
+          "annualized_return": 0.028060571616101093,
+          "max_drawdown": -0.02176389653543731,
+          "avg_exposure": 0.12361149304000389,
+          "peak_exposure": 0.21621757651881912,
+          "mean_positions": 4.265774378585086,
+          "executed_buys": 55,
+          "closed_trades": 49,
+          "win_rate": 0.42857142857142855,
+          "fees_eur": 66.53,
+          "weeks_with_candidates": 85,
+          "weeks_with_buy_plan": 63,
+          "weeks_candidates_but_no_buy_plan": 22,
+          "annual_returns": {
+            "2024": 0.0399505,
+            "2025": 0.01626808199044083
+          },
+          "benchmarks_total_return_eur": {
+            "S&P 500": 0.3928476371161289,
+            "Nasdaq-100": 0.4403122271552311,
+            "CAC 40": 0.07551075589630152
+          },
+          "raisons_de_rejet": {
+            "tendance": 37153,
+            "potentiel_insuffisant": 7907,
+            "indice": 5909,
+            "objectif_absent": 3896
+          }
+        }
+      }
+    },
+    {
+      "variante": "Score 70 + objectif 15 %",
+      "reglages": {
+        "MIN_SCORE": 70,
+        "MIN_TECH_UPSIDE": 0.15
+      },
+      "periodes": {
+        "calibrage": {
+          "net_return": 0.040703000000000156,
+          "annualized_return": 0.013409196268523216,
+          "max_drawdown": -0.028784515541827593,
+          "avg_exposure": 0.0910602995303939,
+          "peak_exposure": 0.18792862754934736,
+          "mean_positions": 3.581306017925736,
+          "executed_buys": 52,
+          "closed_trades": 47,
+          "win_rate": 0.425531914893617,
+          "fees_eur": 54.95,
+          "weeks_with_candidates": 90,
+          "weeks_with_buy_plan": 64,
+          "weeks_candidates_but_no_buy_plan": 26,
+          "annual_returns": {
+            "2021": 0.02347100000000002,
+            "2022": -0.014476716975859505,
+            "2023": 0.03177351610487045
+          },
+          "benchmarks_total_return_eur": {
+            "S&P 500": 0.4569946586724436,
+            "Nasdaq-100": 0.4576713301304005,
+            "CAC 40": 0.3436277837877517
+          },
+          "raisons_de_rejet": {
+            "tendance": 42056,
+            "indice": 24890,
+            "potentiel_insuffisant": 10910,
+            "objectif_absent": 4497
+          }
+        },
+        "validation": {
+          "net_return": 0.05266599999999988,
+          "annualized_return": 0.026013161174347488,
+          "max_drawdown": -0.025203384680617558,
+          "avg_exposure": 0.10054069441172557,
+          "peak_exposure": 0.18331781249860546,
+          "mean_positions": 3.592734225621415,
+          "executed_buys": 44,
+          "closed_trades": 40,
+          "win_rate": 0.45,
+          "fees_eur": 50.45,
+          "weeks_with_candidates": 76,
+          "weeks_with_buy_plan": 55,
+          "weeks_candidates_but_no_buy_plan": 21,
+          "annual_returns": {
+            "2024": 0.02790249999999994,
+            "2025": 0.024091292705290757
+          },
+          "benchmarks_total_return_eur": {
+            "S&P 500": 0.3928476371161289,
+            "Nasdaq-100": 0.4403122271552311,
+            "CAC 40": 0.07551075589630152
+          },
+          "raisons_de_rejet": {
+            "tendance": 37153,
+            "potentiel_insuffisant": 8178,
+            "indice": 5909,
+            "objectif_absent": 3896
+          }
+        }
+      }
+    },
+    {
+      "variante": "Score 70 + objectif 10 %",
+      "reglages": {
+        "MIN_SCORE": 70,
+        "MIN_TECH_UPSIDE": 0.1
+      },
+      "periodes": {
+        "calibrage": {
+          "net_return": 0.05078999999999989,
+          "annualized_return": 0.01667805538874023,
+          "max_drawdown": -0.02894705683316312,
+          "avg_exposure": 0.11288088748769047,
+          "peak_exposure": 0.22956335099440228,
+          "mean_positions": 4.11651728553137,
+          "executed_buys": 63,
+          "closed_trades": 58,
+          "win_rate": 0.46551724137931033,
+          "fees_eur": 72.81,
+          "weeks_with_candidates": 109,
+          "weeks_with_buy_plan": 76,
+          "weeks_candidates_but_no_buy_plan": 33,
+          "annual_returns": {
+            "2021": 0.022811000000000137,
+            "2022": 0.006885436312280557,
+            "2023": 0.020329590567978784
+          },
+          "benchmarks_total_return_eur": {
+            "S&P 500": 0.4569946586724436,
+            "Nasdaq-100": 0.4576713301304005,
+            "CAC 40": 0.3436277837877517
+          },
+          "raisons_de_rejet": {
+            "tendance": 42056,
+            "indice": 24890,
+            "potentiel_insuffisant": 10407,
+            "objectif_absent": 4497
+          }
+        },
+        "validation": {
+          "net_return": 0.06558200000000003,
+          "annualized_return": 0.03229276949317139,
+          "max_drawdown": -0.025243968287261942,
+          "avg_exposure": 0.137145058681058,
+          "peak_exposure": 0.2420654652468175,
+          "mean_positions": 5.1586998087954115,
+          "executed_buys": 60,
+          "closed_trades": 54,
+          "win_rate": 0.46296296296296297,
+          "fees_eur": 69.67,
+          "weeks_with_candidates": 97,
+          "weeks_with_buy_plan": 73,
+          "weeks_candidates_but_no_buy_plan": 24,
+          "annual_returns": {
+            "2024": 0.05400350000000009,
+            "2025": 0.01098525763908742
+          },
+          "benchmarks_total_return_eur": {
+            "S&P 500": 0.3928476371161289,
+            "Nasdaq-100": 0.4403122271552311,
+            "CAC 40": 0.07551075589630152
+          },
+          "raisons_de_rejet": {
+            "tendance": 37153,
+            "potentiel_insuffisant": 7907,
+            "indice": 5909,
+            "objectif_absent": 3896
+          }
+        }
+      }
+    },
+    {
+      "variante": "Score 65 + objectif 10 %",
+      "reglages": {
+        "MIN_SCORE": 65,
+        "MIN_TECH_UPSIDE": 0.1
+      },
+      "periodes": {
+        "calibrage": {
+          "net_return": 0.038456000000000046,
+          "annualized_return": 0.012678147101915949,
+          "max_drawdown": -0.028174401722345865,
+          "avg_exposure": 0.11102825249504532,
+          "peak_exposure": 0.22956335099440228,
+          "mean_positions": 4.157490396927017,
+          "executed_buys": 66,
+          "closed_trades": 61,
+          "win_rate": 0.4426229508196721,
+          "fees_eur": 75.32,
+          "weeks_with_candidates": 110,
+          "weeks_with_buy_plan": 81,
+          "weeks_candidates_but_no_buy_plan": 29,
+          "annual_returns": {
+            "2021": 0.022811000000000137,
+            "2022": 0.006885436312280557,
+            "2023": 0.00835312983837011
+          },
+          "benchmarks_total_return_eur": {
+            "S&P 500": 0.4569946586724436,
+            "Nasdaq-100": 0.4576713301304005,
+            "CAC 40": 0.3436277837877517
+          },
+          "raisons_de_rejet": {
+            "tendance": 42056,
+            "indice": 24890,
+            "potentiel_insuffisant": 10407,
+            "objectif_absent": 4497
+          }
+        },
+        "validation": {
+          "net_return": 0.06394199999999994,
+          "annualized_return": 0.0314975366537551,
+          "max_drawdown": -0.0252577708164069,
+          "avg_exposure": 0.1385031538541556,
+          "peak_exposure": 0.24220596909609016,
+          "mean_positions": 5.235181644359464,
+          "executed_buys": 62,
+          "closed_trades": 56,
+          "win_rate": 0.44642857142857145,
+          "fees_eur": 70.8,
+          "weeks_with_candidates": 97,
+          "weeks_with_buy_plan": 75,
+          "weeks_candidates_but_no_buy_plan": 22,
+          "annual_returns": {
+            "2024": 0.05341599999999991,
+            "2025": 0.009992253772488802
+          },
+          "benchmarks_total_return_eur": {
+            "S&P 500": 0.3928476371161289,
+            "Nasdaq-100": 0.4403122271552311,
+            "CAC 40": 0.07551075589630152
+          },
+          "raisons_de_rejet": {
+            "tendance": 37153,
+            "potentiel_insuffisant": 7907,
+            "indice": 5909,
+            "objectif_absent": 3896
+          }
+        }
+      }
+    }
+  ],
+  "protocole": "Voir l'en-tête de research.py : fixé avant les résultats."
+}
