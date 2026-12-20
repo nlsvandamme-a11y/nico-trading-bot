@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14213d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="NICO">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>NICO TRADING BOT</title>
+<style>
+:root {
+  --bg: #e8ecef;
+  --surface: #f6f8f9;
+  --ink: #14213d;
+  --muted: #5b6678;
+  --line: #cfd6dc;
+  --gain: #1f7a5c;
+  --loss: #b23a48;
+  --brass: #a8842f;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --serif: ui-serif, "New York", Georgia, "Times New Roman", serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1829;
+    --surface: #18233a;
+    --ink: #e8ecf3;
+    --muted: #9aa6bb;
+    --line: #2b3956;
+    --gain: #4fc79b;
+    --loss: #ef7d8b;
+    --brass: #d4b25a;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.45 var(--sans);
+  padding-bottom: calc(76px + env(safe-area-inset-bottom));
+}
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+
+header {
+  background: #14213d;
+  color: #f2f4f8;
+  padding: calc(18px + env(safe-area-inset-top)) 20px 22px;
+}
+header .name { font-size: 13px; letter-spacing: .04em; opacity: .75; margin: 0 0 6px; }
+header .total { font: 600 40px/1.05 var(--serif); font-variant-numeric: tabular-nums; margin: 0; }
+header .sub { margin: 6px 0 0; font-size: 14px; opacity: .85; }
+.up { color: var(--gain); }
+.down { color: var(--loss); }
+header .up { color: #7fdcb8; }
+header .down { color: #f4a1ab; }
+
+.demo {
+  margin: 0; padding: 8px 20px; font-size: 13px;
+  background: var(--brass); color: #fff;
+}
+main { padding: 18px 16px 0; max-width: 640px; margin: 0 auto; }
+h2 { font: 600 22px/1.2 var(--serif); margin: 4px 4px 14px; }
+.lead { color: var(--muted); margin: -6px 4px 16px; font-size: 15px; }
+
+/* Ordres du lundi : des tickets a bord crante, le seul element expressif */
+.slip {
+  position: relative;
+  background: var(--surface);
+  margin: 0 0 14px;
+  padding: 14px 16px 14px 20px;
+  border-radius: 4px;
+  border-left: 6px solid var(--gain);
+  --notch: radial-gradient(circle at 100% 50%, transparent 7px, #000 7.5px);
+  -webkit-mask: var(--notch) right / 14px 28px repeat-y, linear-gradient(#000, #000) left / calc(100% - 14px) 100% no-repeat;
+          mask: var(--notch) right / 14px 28px repeat-y, linear-gradient(#000, #000) left / calc(100% - 14px) 100% no-repeat;
+}
+.slip.sell { border-left-color: var(--loss); }
+.slip .row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding-right: 14px; }
+.slip .verb { font-weight: 600; }
+.slip.buy .verb { color: var(--gain); }
+.slip.sell .verb { color: var(--loss); }
+.slip .tk { font: 600 20px/1.2 var(--serif); }
+.slip .meta { color: var(--muted); font-size: 14px; margin: 4px 14px 0 0; }
+.num { font-variant-numeric: tabular-nums; }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 0 0 12px; }
+.pos .row, .rk .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.pos .tk, .rk .tk { font: 600 18px/1.2 var(--serif); }
+.pos .meta { color: var(--muted); font-size: 14px; margin-top: 4px; }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 16px; }
+.stats .card { margin: 0; }
+.stats b { display: block; font: 600 22px/1.2 var(--serif); font-variant-numeric: tabular-nums; }
+.stats span { color: var(--muted); font-size: 13px; }
+
+.bars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.bar { font-size: 12px; color: var(--muted); }
+.bar i { display: block; height: 5px; border-radius: 3px; background: var(--line); margin-top: 3px; overflow: hidden; }
+.bar i::after { content: ""; display: block; height: 100%; width: var(--w); background: var(--ink); opacity: .75; }
+.bar.na i::after { width: 0; }
+.score { font: 600 22px/1 var(--serif); font-variant-numeric: tabular-nums; }
+.in { box-shadow: inset 4px 0 0 var(--brass); }
+
+.empty { text-align: center; color: var(--muted); padding: 28px 12px; }
+.rules { list-style: none; margin: 0; padding: 0; }
+.rules li { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.rules li:last-child { border: 0; }
+.rules span:first-child { color: var(--muted); }
+.note { font-size: 14px; color: var(--muted); margin: 14px 4px 0; }
+svg.curve { width: 100%; height: 90px; display: block; }
+
+nav {
+  position: fixed; left: 0; right: 0; bottom: 0;
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  background: var(--surface); border-top: 1px solid var(--line);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+nav button {
+  background: none; border: 0; padding: 13px 4px 12px; font-size: 14px;
+  color: var(--muted); min-height: 52px; cursor: pointer;
+  border-top: 3px solid transparent;
+}
+nav button[aria-selected="true"] { color: var(--ink); font-weight: 600; border-top-color: var(--brass); }
+@media (prefers-reduced-motion: no-preference) {
+  main > section { animation: fade .18s ease-out; }
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+}
+</style>
+</head>
+<body>
+<header>
+  <p class="name">NICO TRADING BOT</p>
+  <p class="total num" id="total">…</p>
+  <p class="sub" id="sub">Chargement</p>
+</header>
+<div id="banner"></div>
+<main id="view"></main>
+<nav role="tablist" aria-label="Sections">
+  <button role="tab" data-tab="lundi" aria-selected="true">Lundi</button>
+  <button role="tab" data-tab="portefeuille" aria-selected="false">Portefeuille</button>
+  <button role="tab" data-tab="titres" aria-selected="false">Titres</button>
+  <button role="tab" data-tab="regles" aria-selected="false">Règles</button>
+</nav>
+
+<script>
+(function () {
+  "use strict";
+  var eur = new Intl.NumberFormat("fr-BE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+  var eur2 = new Intl.NumberFormat("fr-BE", { style: "currency", currency: "EUR", minimumFractionDigits: 2 });
+  var pctf = new Intl.NumberFormat("fr-BE", { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: "exceptZero" });
+  var dec = new Intl.NumberFormat("fr-BE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  var DATA = null;
+  var tab = "lundi";
+
+  // Construit des noeuds DOM sans jamais interpreter de HTML venant des donnees.
+  function h(tag, attrs) {
+    var el = document.createElement(tag);
+    if (attrs) for (var k in attrs) {
+      if (k === "class") el.className = attrs[k];
+      else if (k === "style") el.setAttribute("style", attrs[k]);
+      else el.setAttribute(k, attrs[k]);
+    }
+    for (var i = 2; i < arguments.length; i++) {
+      var c = arguments[i];
+      if (c == null || c === false) continue;
+      el.appendChild(typeof c === "string" || typeof c === "number" ? document.createTextNode(String(c)) : c);
+    }
+    return el;
+  }
+  function sign(v) { return v >= 0 ? "up" : "down"; }
+
+  function renderHeader() {
+    var p = DATA.portfolio;
+    document.getElementById("total").textContent = eur.format(p.equity);
+    var sub = document.getElementById("sub");
+    sub.textContent = "";
+    var perf = h("span", { class: sign(p.perf) }, pctf.format(p.perf));
+    sub.appendChild(perf);
+    sub.appendChild(document.createTextNode(" depuis le départ · mis à jour le " + DATA.generated.replace("T", " à ")));
+    var b = document.getElementById("banner");
+    b.textContent = "";
+    if (DATA.demo) b.appendChild(h("p", { class: "demo" }, "Données fictives : ce que tu vois sert à tester l'appli."));
+  }
+
+  function viewLundi() {
+    var s = h("section");
+    s.appendChild(h("h2", null, "Ordres de lundi"));
+    s.appendChild(h("p", { class: "lead" }, "Calculés à partir de l'analyse du week-end. Portefeuille virtuel, aucun ordre réel."));
+    if (!DATA.orders.length) {
+      s.appendChild(h("div", { class: "empty" }, "Aucun ordre cette semaine. Le portefeuille reste tel quel."));
+      return s;
+    }
+    var order = { SELL: 0, BUY: 1 };
+    DATA.orders.slice().sort(function (a, b) { return order[a.side] - order[b.side]; }).forEach(function (o) {
+      var buy = o.side === "BUY";
+      var last = (DATA.ranking.find(function (r) { return r.ticker === o.ticker; }) || {}).price;
+      var meta = buy
+        ? "Stop-loss à " + dec.format(o.stop) + " · " + o.why
+        : "Raison : " + o.why;
+      var amount = last ? eur.format(last * o.qty) : "";
+      s.appendChild(h("article", { class: "slip " + (buy ? "buy" : "sell") },
+        h("div", { class: "row" },
+          h("span", { class: "tk" }, o.ticker),
+          h("span", { class: "verb" }, (buy ? "Acheter " : "Vendre ") + o.qty)),
+        h("div", { class: "row" },
+          h("span", { class: "meta" }, meta),
+          h("span", { class: "meta num" }, amount))));
+    });
+    return s;
+  }
+
+  function curveSvg(points) {
+    if (points.length < 2) return null;
+    var vals = points.map(function (p) { return p.value; });
+    var min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
+    var span = max - min || 1, W = 300, H = 80;
+    var d = vals.map(function (v, i) {
+      return (i ? "L" : "M") + (i / (vals.length - 1) * W).toFixed(1) + " " + (H - 6 - (v - min) / span * (H - 12)).toFixed(1);
+    }).join(" ");
+    var ns = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.setAttribute("class", "curve");
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "Courbe de valeur du portefeuille");
+    var path = document.createElementNS(ns, "path");
+    path.setAttribute("d", d);
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-width", "2");
+    path.setAttribute("vector-effect", "non-scaling-stroke");
+    svg.appendChild(path);
+    return svg;
+  }
+
+  function viewPortefeuille() {
+    var p = DATA.portfolio, st = p.stats;
+    var s = h("section");
+    s.appendChild(h("h2", null, "Portefeuille"));
+    s.appendChild(h("div", { class: "stats" },
+      h("div", { class: "card" }, h("b", { class: "num" }, eur.format(p.cash)), h("span", null, "Liquidités")),
+      h("div", { class: "card" }, h("b", { class: "num " + sign(st.max_drawdown + 1) }, pctf.format(st.max_drawdown)), h("span", null, "Pire recul")),
+      h("div", { class: "card" }, h("b", { class: "num" }, String(st.trades_clos)), h("span", null, "Ventes réalisées")),
+      h("div", { class: "card" }, h("b", { class: "num" }, st.taux_reussite == null ? "n/d" : Math.round(st.taux_reussite * 100) + " %"), h("span", null, "Ventes gagnantes"))));
+    var svg = curveSvg(p.curve);
+    if (svg) s.appendChild(h("div", { class: "card" }, svg));
+    if (!p.positions.length) {
+      s.appendChild(h("div", { class: "empty" }, "Aucune position pour l'instant. Les premiers achats se font lundi."));
+      return s;
+    }
+    p.positions.forEach(function (x) {
+      s.appendChild(h("article", { class: "card pos" },
+        h("div", { class: "row" },
+          h("span", { class: "tk" }, x.ticker),
+          h("span", { class: "num " + sign(x.pnl) }, pctf.format(x.pnl_pct))),
+        h("div", { class: "meta num" }, x.qty + " titres · entrée " + dec.format(x.entry) + " · cours " + dec.format(x.price)),
+        h("div", { class: "meta num" }, "Stop " + dec.format(x.stop) + " · résultat " + eur2.format(x.pnl))));
+    });
+    return s;
+  }
+
+  function bar(label, v) {
+    var w = v == null ? 0 : Math.max(0, Math.min(100, v));
+    return h("div", { class: "bar" + (v == null ? " na" : ""), "aria-label": label + " " + (v == null ? "indisponible" : Math.round(v)) },
+      label + " " + (v == null ? "n/d" : Math.round(v)),
+      h("i", { style: "--w:" + w + "%" }));
+  }
+
+  function viewTitres() {
+    var s = h("section");
+    s.appendChild(h("h2", null, "Classement des titres"));
+    s.appendChild(h("p", { class: "lead" }, "Score sur 100 : technique, fondamental et consensus. La barre dorée marque les titres retenus."));
+    var held = {};
+    DATA.orders.forEach(function (o) { if (o.side === "BUY") held[o.ticker] = true; });
+    DATA.portfolio.positions.forEach(function (x) { held[x.ticker] = true; });
+    DATA.ranking.forEach(function (r) {
+      s.appendChild(h("article", { class: "card rk" + (held[r.ticker] ? " in" : "") },
+        h("div", { class: "row" },
+          h("span", { class: "tk" }, r.ticker),
+          h("span", { class: "score" }, String(Math.round(r.score)))),
+        h("div", { class: "bars" }, bar("Technique", r.tech), bar("Fondamental", r.fund), bar("Consensus", r.cons))));
+    });
+    return s;
+  }
+
+  function viewRegles() {
+    var r = DATA.rules;
+    var s = h("section");
+    s.appendChild(h("h2", null, "Règles de gestion"));
+    var items = [
+      ["Capital de départ", eur.format(DATA.capital)],
+      ["Positions maximum", String(r.max_positions)],
+      ["Poids maximum par titre", Math.round(r.max_weight * 100) + " %"],
+      ["Liquidités gardées", Math.round(r.min_cash * 100) + " % minimum"],
+      ["Stop-loss", r.stop_atr + " × volatilité (ATR)"],
+      ["Score minimum pour entrer", String(r.min_score) + " / 100"],
+      ["Coupe-circuit", "Plus d'achat après -15 % depuis le plus haut"]
+    ];
+    var ul = h("ul", { class: "rules" });
+    items.forEach(function (it) { ul.appendChild(h("li", null, h("span", null, it[0]), h("span", { class: "num" }, it[1]))); });
+    s.appendChild(h("div", { class: "card" }, ul));
+    s.appendChild(h("p", { class: "note" }, "L'objectif de +20 % par an est un objectif de travail, sans aucune garantie. Les résultats passés ne préjugent pas des suivants. Ceci n'est pas un conseil en investissement."));
+    s.appendChild(h("p", { class: "note" }, "Les cours des titres américains sont comptés comme des euros dans cette version : le portefeuille virtuel ignore le change."));
+    return s;
+  }
+
+  var VIEWS = { lundi: viewLundi, portefeuille: viewPortefeuille, titres: viewTitres, regles: viewRegles };
+
+  function render() {
+    var view = document.getElementById("view");
+    view.textContent = "";
+    if (!DATA) return;
+    view.appendChild(VIEWS[tab]());
+    document.querySelectorAll("nav button").forEach(function (b) {
+      b.setAttribute("aria-selected", b.dataset.tab === tab ? "true" : "false");
+    });
+  }
+
+  document.querySelector("nav").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-tab]");
+    if (!b) return;
+    tab = b.dataset.tab;
+    window.scrollTo(0, 0);
+    render();
+  });
+
+  function showError() {
+    document.getElementById("sub").textContent = "Impossible de charger les données.";
+    document.getElementById("view").appendChild(
+      h("div", { class: "empty" }, "Les données n'ont pas pu être chargées. Vérifie ta connexion puis rouvre l'appli."));
+  }
+
+  fetch("data/latest.json", { cache: "no-cache" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (d) { DATA = d; renderHeader(); render(); })
+    .catch(showError);
+
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
+})();
+</script>
+</body>
+</html>

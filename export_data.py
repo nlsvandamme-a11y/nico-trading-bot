@@ -1,0 +1,51 @@
+"""Genere site/data/latest.json : ce que l'appli web affiche.
+
+Usage :  python export_data.py          (donnees reelles)
+         python export_data.py --demo   (donnees fictives)
+"""
+import json
+import pathlib
+import sys
+from datetime import datetime
+
+import config
+import portfolio as pf
+import weekend_run as wr
+
+
+def main(demo: bool):
+    res = [r for i, t in enumerate(config.WATCHLIST) if (r := wr.analyse(t, demo, i)) and r["score"] is not None]
+    ranked = sorted(res, key=lambda r: r["score"], reverse=True)
+    picks = wr.build_portfolio(ranked)
+    prices = {r["ticker"]: r["f"]["price"] for r in res}
+    state = pf.load("portfolio_demo.json" if demo else pf.STATE)
+    orders = pf.plan_orders(state, picks, prices)
+    eq = pf.equity(state, prices)
+    positions = []
+    for t, p in state["positions"].items():
+        px = prices.get(t, p["entry"])
+        positions.append({"ticker": t, "qty": p["qty"], "entry": p["entry"], "price": px,
+                          "stop": p["stop"], "pnl": (px - p["entry"]) * p["qty"],
+                          "pnl_pct": px / p["entry"] - 1})
+    out = {
+        "generated": datetime.now().isoformat(timespec="minutes"),
+        "demo": demo,
+        "capital": config.CAPITAL,
+        "portfolio": {"equity": round(eq, 2), "cash": round(state["cash"], 2),
+                      "perf": eq / config.CAPITAL - 1, "positions": positions,
+                      "curve": state["equity"], "stats": pf.stats(state)},
+        "orders": orders,
+        "ranking": [{"ticker": r["ticker"], "score": r["score"], "tech": r["tech"],
+                     "fund": r["fund"], "cons": r["cons"], "price": r["f"]["price"]} for r in ranked],
+        "rules": {"max_positions": config.MAX_POSITIONS, "max_weight": config.MAX_WEIGHT,
+                  "min_cash": config.MIN_CASH, "stop_atr": config.STOP_ATR_MULT,
+                  "min_score": config.MIN_SCORE},
+    }
+    dest = pathlib.Path("site/data")
+    dest.mkdir(parents=True, exist_ok=True)
+    (dest / "latest.json").write_text(json.dumps(out, indent=1))
+    print(f"OK : {len(ranked)} titres, {len(orders)} ordres -> site/data/latest.json")
+
+
+if __name__ == "__main__":
+    main("--demo" in sys.argv)
