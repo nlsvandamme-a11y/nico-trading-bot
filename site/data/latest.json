@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-20T13:51",
+ "generated": "2026-12-20T13:56",
  "demo": false,
  "capital": 20000.0,
  "portfolio": {
@@ -34,7 +34,7 @@
    "side": "BUY",
    "ticker": "V",
    "qty": 5,
-   "stop": 411.50977532948156,
+   "stop": 411.5097753323552,
    "why": "score 83"
   },
   {
@@ -48,14 +48,14 @@
    "side": "BUY",
    "ticker": "COST",
    "qty": 2,
-   "stop": 1002.14853239979,
+   "stop": 1002.1485312102989,
    "why": "score 74"
   },
   {
    "side": "BUY",
    "ticker": "AAPL",
    "qty": 6,
-   "stop": 322.8939263812414,
+   "stop": 322.89392638119125,
    "why": "score 72"
   },
   {
@@ -69,7 +69,7 @@
    "side": "BUY",
    "ticker": "MSFT",
    "qty": 4,
-   "stop": 421.22684447720957,
+   "stop": 421.2268444772136,
    "why": "score 69"
   }
  ],
