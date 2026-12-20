@@ -112,8 +112,11 @@ def plan_orders(state,picks,prices,ranked=None,entry_limit=None,day=None):
         fx=p.get("fx",px/p["f"]["price"] if valid_price(p["f"].get("price")) else None)
         target_value=local*fx if valid_price(local) and valid_price(fx) else None
         if not target_pass(px,target_value):continue
-        alloc=min(config.MAX_LINE_EUR,p["alloc"],cash-eq*config.MIN_CASH)
+        # build_portfolio a déjà calculé une quantité entière, frais inclus.
+        # Ne pas la réduire une seconde fois à cause d'un arrondi de l'enveloppe.
+        alloc=min(config.MAX_LINE_EUR,p["alloc"] if "qty" not in p else config.MAX_LINE_EUR,cash-eq*config.MIN_CASH)
         qty=min(int(max(0,alloc)//(px*(1+FEE))),int(config.MAX_RISK_EUR//distance),int(max(0,config.MAX_TOTAL_RISK_EUR-risk)//distance))
+        qty=min(qty,p.get("qty",qty))
         if qty<config.MIN_ORDER_QTY: continue
         orders.append({"side":"BUY","ticker":t,"qty":qty,"stop":px-distance,"risk_distance":distance,
                        "why":f"score {p['score']:.0f} ; potentiel chartiste {target_value/px-1:.1%} ; {target.get('method','objectif technique')}",
@@ -175,6 +178,29 @@ def execute(state,orders,prices,day=None,fx_rates=None):
         state["trades"].append(trade);executed.append(trade)
     return executed
 
+def session_openings(state, pending, quotes, day):
+    """Séquence Europe puis USA, même moteur en rejeu et en simulation.
+    Une vente à l'ouverture américaine ne finance jamais un achat européen
+    antérieur. Les prix non encore ouverts restent à la dernière valeur connue.
+    Une cotation détenue manquante bloque les achats, pas les ventes."""
+    seen={t:p.get("last_price",p["entry"]) for t,p in state["positions"].items()
+          if t in quotes and valid_price(quotes[t].get("open"))}
+    monday=date.fromisoformat(day).weekday()==0
+    executed=[]
+    for region in ("eu","us"):
+        opening={t:q["open"] for t,q in quotes.items()
+                 if ("eu" if "." in t else "us")==region and valid_price(q.get("open"))}
+        seen.update(opening)
+        gap=[{"ticker":t,"side":"SELL","qty":p["qty"],"why":"gap sous stop"}
+             for t,p in state["positions"].items() if t in opening and opening[t]<=p["stop"]]
+        executed.extend(execute(state,gap,opening,day))
+        stopped={o["ticker"] for o in gap}
+        if monday:
+            orders=[o for o in pending if o["ticker"] in opening and o["ticker"] not in stopped]
+            executed.extend(execute(state,orders,seen,day,fx_rates={
+                t:q.get("fx") for t,q in quotes.items() if t in opening and valid_price(q.get("fx"))}))
+    return executed
+
 def session_exits(state,quotes,day):
     """Objectif ou +20 % net. Gap favorable connu à l'ouverture, sinon
     stop prioritaire si haut et bas touchent les deux niveaux le même jour."""
@@ -197,8 +223,9 @@ def session_exits(state,quotes,day):
             # Le stop rehaussé est valable à la prochaine séance, pas rétroactivement.
     return executed
 
-def trail_stops(state,atrs,prices):
+def trail_stops(state,atrs,prices,after_partial_only=False):
     for t,pos in state["positions"].items():
+        if after_partial_only and not pos.get("half_taken"):continue
         if t in atrs and valid_price(prices.get(t)):
             pos["stop"]=max(pos["stop"],prices[t]-config.STOP_ATR_MULT*atrs[t])
 

@@ -3,7 +3,7 @@
 **Aucun ordre réel, aucun accès courtier.** Portefeuille expérimental de 20 000 €.
 Objectif de travail : +20 % par an, ni rendement anticipé ni garanti.
 
-## Règles V5 expérimentales
+## Règles V6 expérimentales
 
 - S&P 500, Nasdaq-100, CAC 40 uniquement, actions et trois ETF de ces indices.
 - Bougies hebdomadaires terminées : OHLCV, MM20/MM40, RSI14, MACD, ATR14.
@@ -208,3 +208,41 @@ Le job PR scan_diagnostic vérifie la couverture de l'univers réel sans exécut
 avec un ordre et une macro synthétiques, clairement séparés du mode normal.
 Il ne publie ni données historiques réelles ni portefeuille opérationnel.
 Un test sur Safari/iPhone physique reste nécessaire.
+
+## V6 — diagnostic des filtres et préparation du test fictif
+
+Le premier motif de rejet est compté une seule fois par titre et par semaine :
+indice, tendance, absence d'objectif graphique, potentiel insuffisant, note
+absente/insuffisante, taille/risque ou admissible. Le scanner distingue le
+préfiltre (plafond théorique de note) et les notes complètes des seuls candidats.
+Le diagnostic historique ajoute les nombres de semaines avec candidats, avec
+plan d'achat, avec candidats mais sans plan ; il compare les achats planifiés
+et effectivement simulés. Cela permet d'analyser la faible exposition avant
+de modifier les règles. Aucun abaissement du potentiel de +20 % ni du risque.
+
+Le résultat V5 de référence 2021–2025 (526/561 instruments, technique et
+momentum uniquement) : +4,01 % cumulés, +0,79 % annualisé, drawdown -2,32 %,
+exposition moyenne 5,4 %. Biais de survivance, exclusions et absence
+d'archives macro/fondamentales : ce n'est pas une validation. V6 partage
+la séquence d'ouvertures Europe puis USA entre le moteur quotidien et le
+backtest et évite un double arrondi des frais lors du dimensionnement.
+
+Le lancement automatique reste bloqué tant que la variable de dépôt GitHub
+NICO_PAPER_TRADING_ENABLED ne vaut pas exactement true. Ne l'activer qu'après
+validation des sources et droits de republication, choix du samedi de départ
+et accord sur trois mois de simulation. Le site GitHub Pages existant n'est
+pas modifié par les diagnostics de PR. Pas de connexion à un courtier.
+
+### Comparaison taille des lignes et détention
+
+`python backtest.py --yahoo --universe indices --allow-partial --size-comparison`
+compare 1 000 € / 20 lignes, 2 000 € / 10, 2 500 € / 8 et 4 000 € / 5,
+avec risque de 100 € par ligne et 400 € cumulé inchangé. Les limites de
+capital et les frais peuvent réduire le montant effectivement investi.
+Un cinquième scénario (2 000 €, 10 lignes) ne resserre le stop qu'après
+la première prise de bénéfices ; stop initial et autres sorties conservés.
+Les signaux utilisent les mêmes historiques, mis en cache en mémoire uniquement.
+Pas de durée maximale ni de liquidation forcée au 31 décembre. Les performances
+par année civile et durées de détention réelles du rejeu sont mesurées.
+Le moteur opérationnel conserve les paramètres V5 jusqu'à décision explicite.
+Les variantes ne sont ni optimisées ni validées hors échantillon.

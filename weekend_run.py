@@ -4,7 +4,7 @@ import sys
 import os
 import json
 from pathlib import Path
-import config, data, indicators, scoring, universe
+import config, data, indicators, scoring, universe, portfolio as pf
 
 DEMO_FRIDAY = date(2026, 12, 18)
 def market(ticker): return "eu" if "." in ticker else "us"
@@ -49,16 +49,38 @@ def price_row(ticker,hist,bf,fx,cutoff,bench,indices,eligible=True,demo=False):
             "consensus_source":"Non évalué (préfiltre technique)","consensus_date":None,"cutoff":cutoff.isoformat(),
             "indices":list(indices),"in_universe":eligible,"stage":"technique"}
 
-def potentially_eligible(r):
-    # Uniquement des conditions nécessaires : ne peut retirer un candidat valide.
-    if not r["in_universe"] or not r["trend_ok"] or r["regime"] not in ("favorable","mixte"):return False
+# Entonnoir exclusif : le premier motif d'exclusion est compté une seule fois.
+FILTER_REASONS = ("indice", "tendance", "objectif_absent", "potentiel_insuffisant",
+                  "score_absent", "score_insuffisant", "taille", "admissible")
+
+def entry_filter_reason(r, prefilter=False):
+    """Audit en lecture seule. Pas de modification des seuils ni des signaux."""
+    if not r.get("in_universe",True) or r.get("regime") not in ("favorable","mixte"):
+        return "indice"
+    if not r["trend_ok"]:return "tendance"
     f=r["f"];target=f.get("target") or {}
-    if target.get("upside",0)<=config.MIN_TECH_UPSIDE:return False
-    if not scoring.valid(r["momentum"]):return False
-    upper=scoring.global_score(r["tech"],100,100,r["momentum"],etf=r["etf"])
-    if upper is None or upper<config.MIN_SCORE:return False
+    if not scoring.valid(target.get("target_local")):return "objectif_absent"
+    # Même comparaison stricte que le moteur d'ordres, en devise locale.
+    if not pf.target_pass(f["price"],target["target_local"]):return "potentiel_insuffisant"
+    score=(scoring.global_score(r["tech"],100,100,r["momentum"],etf=r["etf"])
+           if prefilter else r.get("score"))
+    if not scoring.valid(score):return "score_absent"
+    if score<config.MIN_SCORE:return "score_insuffisant"
     p,dist=f["price_eur"],config.STOP_ATR_MULT*f["atr_eur"]
-    return 0<dist<p and min(int(config.MAX_LINE_EUR//(p*(1+config.FEE))),int(config.MAX_RISK_EUR//dist))>=config.MIN_ORDER_QTY
+    if not 0<dist<p or min(int(config.MAX_LINE_EUR//(p*(1+config.FEE))),int(config.MAX_RISK_EUR//dist))<config.MIN_ORDER_QTY:
+        return "taille"
+    return "admissible"
+
+def potentially_eligible(r):
+    # Le préfiltre utilise un plafond théorique, jamais une note inventée.
+    return entry_filter_reason(r,prefilter=True)=="admissible"
+
+def filter_audit(rows,prefilter=False):
+    counts=dict.fromkeys(FILTER_REASONS,0)
+    for r in rows:
+        counts[entry_filter_reason(r,prefilter)]+=1
+    return counts
+
 
 def enrich(r,info,cutoff,demo=False):
     r["stage"]="fondamentaux"
@@ -114,7 +136,11 @@ def scan_with_summary(demo=False,cutoff=None,held=(),price_loader=None,info_load
     summary=universe.summary(members,effective)
     scanned={r["ticker"] for r in rows if r["in_universe"]}
     coverage={idx:sum(t in scanned for t,r in members.items() if r["kind"]=="stock" and idx in r["indices"])/summary["counts"][idx] for idx in universe.INDEXES}
+    universe_rows=[r for r in ranked if r["in_universe"]]
+    prefiltered=[r for r in universe_rows if potentially_eligible(r)]
     summary.update(scanned=len(scanned),requested=len(members),missing=sorted(set(members)-scanned),
+                   filter_audit=filter_audit(universe_rows,prefilter=True),
+                   full_filter_audit=filter_audit(prefiltered),
                    coverage=coverage,index_regimes={idx:market_regime(features.get(ref)) for idx,ref in zip(universe.INDEXES,(config.BENCHMARK_US,config.BENCHMARK_NDX,config.BENCHMARK_CAC))},
                    full_requested=requested_full,full_scored=sum(r["score"] is not None for r in ranked),
                    technical_candidates=sum(potentially_eligible(r) for r in ranked),
@@ -158,17 +184,16 @@ def entry_policy(ranked,macro):
 
 def build_portfolio(ranked):
     # La sélection est une liste de candidats, non une obligation d'investir.
-    picks = [r for r in ranked if r.get("in_universe",True) and r["score"] is not None and r["score"] >= config.MIN_SCORE and r["trend_ok"]
-             and r["f"].get("target") and r["f"]["target"]["upside"] > config.MIN_TECH_UPSIDE]
+    picks = [r for r in ranked if entry_filter_reason(r)=="admissible"]
     # Ne pas tronquer avant le contrôle des titres déjà détenus ou trop chers.
     lines = []
     for p in picks:
         price, atr = p["f"]["price_eur"], p["f"]["atr_eur"]
         distance = config.STOP_ATR_MULT*atr
         if not 0 < distance < price: continue
-        qty = min(int(config.MAX_LINE_EUR//price), int(config.MAX_RISK_EUR//distance))
+        qty = min(int(config.MAX_LINE_EUR//(price*(1+config.FEE))), int(config.MAX_RISK_EUR//distance))
         if qty >= config.MIN_ORDER_QTY:
-            lines.append({**p,"alloc":qty*price,"qty":qty,"stop":price-distance})
+            lines.append({**p,"alloc":qty*price*(1+config.FEE),"qty":qty,"stop":price-distance})
     return lines
 
 def fmt(x): return "n/d" if x is None else f"{x:.0f}"

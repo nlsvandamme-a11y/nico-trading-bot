@@ -34,7 +34,8 @@ jobs:
 
   run:
     # Ne jamais écrire dans le portefeuille ou publier depuis develop/test/PR.
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.event.inputs.mode != 'demo'
+    # Activation explicite uniquement après validation des sources et droits.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.event.inputs.mode != 'demo' && vars.NICO_PAPER_TRADING_ENABLED == 'true'
     needs: tests
     runs-on: ubuntu-latest
     permissions:
@@ -95,7 +96,7 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - name: Diagnostic historique technique + momentum 2021–2025
-        run: python backtest.py --yahoo --universe indices --allow-partial --start 2021-01-01 --end 2025-12-31 --output backtest_result.json
+        run: python backtest.py --yahoo --universe indices --allow-partial --size-comparison --start 2021-01-01 --end 2025-12-31 --output backtest_result.json
       - uses: actions/upload-artifact@v4
         with:
           name: backtest-2021-2025-indices-agregats

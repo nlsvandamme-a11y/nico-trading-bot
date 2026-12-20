@@ -54,6 +54,15 @@ class TargetTests(unittest.TestCase):
         self.assertEqual(pf.plan_orders(st,[],{"A":130},ranked=[{**pick("A"),"score":1}]),[])
         pf.session_exits(st,{"A":{"open":122,"high":125,"low":120,"fx":1}},"2026-01-08")
         self.assertFalse(st["positions"]);self.assertEqual(pf.stats(st)["trades_clos"],1)
+    def test_optional_trailing_only_after_partial(self):
+        st=pf.new_state();pf.execute(st,[order("A",8)],{"A":100},"2026-01-05")
+        original=st["positions"]["A"]["stop"]
+        pf.trail_stops(st,{"A":2},{"A":115},after_partial_only=True)
+        self.assertEqual(st["positions"]["A"]["stop"],original)
+        pf.session_exits(st,{"A":{"open":110,"high":125,"low":108,"fx":1}},"2026-01-06")
+        pf.trail_stops(st,{"A":3},{"A":130},after_partial_only=True)
+        self.assertEqual(st["positions"]["A"]["stop"],124)
+
     def test_same_bar_stop_priority_and_open_gap(self):
         st=pf.new_state();pf.execute(st,[order("A",8)],{"A":100},"2026-01-05")
         t=pf.session_exits(st,{"A":{"open":105,"high":130,"low":95,"fx":1}},"2026-01-06")

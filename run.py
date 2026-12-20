@@ -39,6 +39,8 @@ def weekly(demo=False,today=None):
     picks=wr.build_portfolio(eligible)
     if not state["trades"]: cap=min(cap,config.FIRST_ENTRY_MAX)
     orders=pf.plan_orders(state,picks,prices,ranked,entry_limit=cap,day=cutoff)
+    scan_summary["complete_candidates"]=len(picks)
+    scan_summary["planned_buys"]=sum(o["side"]=="BUY" for o in orders)
     plan={"cutoff":cutoff.isoformat(),"demo":demo,"macro":macro,"entry_limit":cap,"ranked":ranked,"scan":scan_summary,"orders":orders,"pending":orders.copy()}
     # Un stop fixé samedi ne s'applique qu'aux séances suivantes.
     pf.trail_stops(state,{r["ticker"]:r["f"]["atr_eur"] for r in ranked},prices)
@@ -74,20 +76,8 @@ def daily(demo=False,today=None,quotes=None):
     if tag in state["processed"]: return state
     tickers=set(state["positions"])|{o["ticker"] for o in plan["pending"]}
     qs=quotes if quotes is not None else {t:q for t in tickers if (q:=get_session(t,today,demo,cutoff))}
-    opens={t:q["open"] for t,q in qs.items()}
-    # Le gap est traité à l'ouverture, avant les ordres d'entrée.
-    gap_orders=[]
-    for t,pos in state["positions"].items():
-        q=qs.get(t)
-        if q and q["open"]<=pos["stop"]:
-            gap_orders.append({"side":"SELL","ticker":t,"qty":pos["qty"],"why":"gap sous stop"})
-    pf.execute(state,gap_orders,opens,tag)
-    stopped={o["ticker"] for o in gap_orders}
-    # Ordres du plan valables le lundi uniquement : en l'absence de cotation,
-    # ne jamais inventer un prix ni simuler un achat à une ouverture passée.
-    if today.weekday()==0:
-        candidates=[o for o in plan["pending"] if o["ticker"] not in stopped and o["ticker"] in opens]
-        pf.execute(state,candidates,opens,tag,fx_rates={t:q.get("fx") for t,q in qs.items() if q.get("fx") is not None})
+    # Même séquence d'ouvertures que le moteur historique.
+    pf.session_openings(state,plan["pending"],qs,tag)
     plan["pending"]=[]
     # Les sorties intraday ne servent pas à financer rétroactivement les achats.
     pf.session_exits(state,qs,tag)

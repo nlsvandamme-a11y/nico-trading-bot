@@ -35,6 +35,9 @@ def main():
             page.route("**/data/latest_demo.json",lambda route:route.fulfill(json=report))
             base=f"http://127.0.0.1:{server.server_port}/?demo=1"
             page.goto(base)
+            page.get_by_text("Pourquoi les titres sont-ils écartés ?").click()
+            assert page.get_by_text("Indice défavorable ou indisponible",exact=False).is_visible()
+            assert page.get_by_text("Préfiltre validé",exact=False).is_visible()
             page.get_by_text("Voir les indicateurs macroéconomiques").click()
             assert page.get_by_text("USA · Inflation IPC",exact=False).is_visible()
             assert page.locator(".macro-indicator").count()==8

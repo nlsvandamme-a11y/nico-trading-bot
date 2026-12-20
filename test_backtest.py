@@ -77,6 +77,17 @@ class BacktestTests(unittest.TestCase):
         with self.assertRaises(bt.DataError):
             bt.download_history(universe,START,END,True,lambda t:hist[t])
 
+    def test_size_comparison_isolated_and_risk_constant(self):
+        old=(config.MAX_LINE_EUR,config.MAX_POSITIONS,config.MAX_WEIGHT)
+        rows=bt.compare_sizes(self.hist,self.universe,START,END,synthetic=True)
+        self.assertEqual([(r["line_budget_eur"],r["position_cap"],r["trailing_after_partial_only"]) for r in rows],
+                         [(1000,20,False),(2000,10,False),(2500,8,False),(4000,5,False),(2000,10,True)])
+        self.assertEqual((config.MAX_LINE_EUR,config.MAX_POSITIONS,config.MAX_WEIGHT),old)
+        self.assertTrue(all(r["risk_per_line_eur"]==100 and r["risk_total_eur"]==400 for r in rows))
+        self.assertTrue(all(r["full_calendar_years"]==0 for r in rows))
+        self.assertEqual(rows[0],bt.replay(self.hist,self.universe,START,END,synthetic=True))
+        self.assertEqual(sum(rows[0]["filter_audit_title_weeks"].values()),rows[0]["weeks_analyzed"]*len(self.universe))
+
     def test_invalid_archive_refused(self):
         with tempfile.TemporaryDirectory() as folder:
             p=Path(folder)/"archive.json"

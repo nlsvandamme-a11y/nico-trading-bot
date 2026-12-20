@@ -81,6 +81,31 @@ class PortfolioTests(unittest.TestCase):
         self.assertEqual(pf.plan_orders(state,[pick("B")],{"B":100}),[])
         self.assertEqual(pf.execute(state,[order("B")],{"B":100}),[])
 
+    def test_cross_market_future_sale_does_not_fund_earlier_buy(self):
+        state=pf.new_state()
+        pf.execute(state,[order("AAPL",9)],{"AAPL":100},"2026-12-18")
+        state["cash"]=30
+        state["peak"]=100
+        # Sans vente US, cash insuffisant pour l'achat européen.
+        qs={"AIR.PA":{"open":100,"fx":1},"AAPL":{"open":90,"fx":1}}
+        pf.session_openings(state,[order("AIR.PA",4)],qs,"2026-12-21")
+        self.assertNotIn("AIR.PA",state["positions"])
+        self.assertNotIn("AAPL",state["positions"])
+        self.assertGreater(state["cash"],30)
+
+    def test_missing_held_session_blocks_opening_purchase(self):
+        state=pf.new_state()
+        pf.execute(state,[order("AAPL",2)],{"AAPL":100},"2026-12-18")
+        self.assertEqual(pf.session_openings(state,[order("AIR.PA",5)],{"AIR.PA":{"open":100}},"2026-12-21"),[])
+        self.assertIn("AAPL",state["positions"])
+
+    def test_preselected_quantity_does_not_double_count_fees(self):
+        row={**pick("AIR.PA",100,2),"regime":"favorable"}
+        picks=wr.build_portfolio([row])
+        planned=pf.plan_orders(pf.new_state(),picks,{"AIR.PA":100})
+        self.assertEqual(planned[0]["qty"],picks[0]["qty"])
+        self.assertLessEqual(planned[0]["qty"]*100*(1+config.FEE),config.MAX_LINE_EUR)
+
     def test_fee_pnl_and_drawdown(self):
         state=pf.new_state();pf.execute(state,[order("A",2)],{"A":100})
         trade=pf.execute(state,[{"side":"SELL","ticker":"A","qty":1,"why":"test"}],{"A":110})[0]

@@ -55,3 +55,20 @@ class UniverseTests(unittest.TestCase):
             if k!="target":self.assertAlmostEqual(f[k],g[k],places=8)
         if f["price"]>f["sma20"]>f["sma40"] and 50<=f["rsi"]<=70 and f["macd_hist"]>0:
             self.assertEqual(f["target"],g["target"])
+
+    def test_filter_audit_exclusive_and_strict(self):
+        from copy import deepcopy
+        from test_portfolio import pick
+        good={**pick("A"),"regime":"favorable","tech":100,"momentum":90,"etf":False}
+        no_index={**good,"regime":"défavorable"}
+        no_trend={**good,"trend_ok":False}
+        no_target=deepcopy(good);no_target["f"]["target"]=None
+        small=deepcopy(good);small["f"]["target"]={"target_local":120,"upside":.2}
+        missing={**good,"score":None}
+        low={**good,"score":79}
+        expensive={**good,"f":{**good["f"],"price_eur":600}}
+        rows=[good,no_index,no_trend,no_target,small,missing,low,expensive]
+        self.assertEqual(wr.filter_audit(rows),dict.fromkeys(wr.FILTER_REASONS,1))
+        self.assertTrue(wr.potentially_eligible(missing))
+        self.assertFalse(wr.potentially_eligible(small))
+        self.assertFalse(wr.potentially_eligible(expensive))

@@ -5,6 +5,7 @@ Mode complet: fournir des notes fondamentales/consensus archivées *à leur date
 de disponibilité*. Aucune donnée actuelle ne remplace un historique manquant.
 """
 import argparse
+from contextlib import contextmanager
 from datetime import date, timedelta
 import json
 import math
@@ -191,47 +192,46 @@ def benchmark_return(hist,t,dates):
     first, last = items[0][1]["open"],items[-1][1]["close"]
     return last/first-1
 
-def replay(hist,universe,start,end,archives=None,synthetic=False):
+def replay(hist,universe,start,end,archives=None,synthetic=False,weekly_cache=None,after_partial_only=False):
     if start>=end: raise ValueError("Période invalide.")
     hist={t:normalize_fx(f) if t==FX else normalize(f,t) for t,f in hist.items()}
     verified_period(hist,universe,start,end)
-    prepared={t:indicators.prepare_weekly(hist[t],end) for t in set(universe)|{wr.benchmark_ticker(t) for t in universe}}
+    prepared=({t:indicators.prepare_weekly(hist[t],end) for t in set(universe)|{wr.benchmark_ticker(t) for t in universe}}
+              if not weekly_cache else None)
     dates=[d.date() for d in pd.bdate_range(start,end)]
     st=pf.new_state();pending=[];planned_week=None
     skips=0; marks=0; exposure=[]; candidate_weeks=0
     analyzed=0;missing_full_scores=0
+    filter_totals=dict.fromkeys(wr.FILTER_REASONS,0)
+    planned_buys=0;weeks_with_buy_plan=0;weeks_with_unplanned_candidates=0
     for d in dates:
         cutoff=indicators.last_closed_friday(d)
         # Chaque vendredi est exclu des signaux exécutés pendant sa séance.
         if cutoff!=planned_week:
-            ranked=rank_at(hist,universe,cutoff,archives,prepared)
+            if weekly_cache is not None and cutoff in weekly_cache:
+                ranked=weekly_cache[cutoff]
+            else:
+                ranked=rank_at(hist,universe,cutoff,archives,prepared)
+                if weekly_cache is not None:weekly_cache[cutoff]=ranked
             # Une ligne de l'univers manquante est signalée, jamais remplie.
             analyzed+=1
             if len(ranked)!=len(universe): skips+=1
             missing_full_scores+=sum(r["score"] is None for r in ranked)
+            for reason,count in wr.filter_audit(ranked).items():filter_totals[reason]+=count
             prices={r["ticker"]:r["f"]["price_eur"] for r in ranked}
             eligible,cap=wr.entry_policy(ranked,{"status":"non renseigné"})
             picks=wr.build_portfolio(eligible)
             candidate_weeks+=int(bool(picks))
             pending=pf.plan_orders(st,picks,prices,ranked,entry_limit=cap,day=cutoff)
-            pf.trail_stops(st,{r["ticker"]:r["f"]["atr_eur"] for r in ranked},prices)
+            nbuys=sum(o["side"]=="BUY" for o in pending)
+            planned_buys+=nbuys
+            weeks_with_buy_plan+=int(nbuys>0)
+            weeks_with_unplanned_candidates+=int(bool(picks) and not nbuys)
+            pf.trail_stops(st,{r["ticker"]:r["f"]["atr_eur"] for r in ranked},prices,after_partial_only=after_partial_only)
             planned_week=cutoff
         quotes={t:q for t in set(st["positions"])|{o["ticker"] for o in pending}
                 if (q:=quote_at(hist,t,d)) is not None}
-        # Ouverture Europe puis USA. Pour l'autre région, seules les dernières
-        # valorisations connues sont utilisables; pas de cours de clôture future.
-        seen={t:p.get("last_price",p["entry"]) for t,p in st["positions"].items()}
-        gap_tickers=set()
-        for region in ("eu","us"):
-            opening={t:q["open"] for t,q in quotes.items() if wr.market(t)==region}
-            seen.update(opening)
-            gap=[{"ticker":t,"side":"SELL","qty":p["qty"],"why":"gap sous stop"}
-                 for t,p in st["positions"].items() if t in opening and opening[t]<=p["stop"]]
-            pf.execute(st,gap,opening,d.isoformat())
-            gap_tickers.update(o["ticker"] for o in gap)
-            if d.weekday()==0:
-                orders=[o for o in pending if o["ticker"] in opening and o["ticker"] not in gap_tickers]
-                pf.execute(st,orders,seen,d.isoformat(),fx_rates={t:q["fx"] for t,q in quotes.items() if t in opening})
+        pf.session_openings(st,pending,quotes,d.isoformat())
         # Traitement journalier identique au moteur virtuel, sans financer
         # rétroactivement les achats de l'ouverture par une vente de séance.
         pending=[]
@@ -255,6 +255,17 @@ def replay(hist,universe,start,end,archives=None,synthetic=False):
         base=preceding[-1]["value"] if preceding else config.CAPITAL
         returns[str(year)]=rows[-1]["value"]/base-1
     fees=sum(t["fee"] for t in st["trades"])
+    entries={};holding_days=[];entry_amounts=[]
+    for trade in st["trades"]:
+        t=trade["ticker"];day=date.fromisoformat(trade["date"])
+        if trade["side"]=="BUY":
+            entries[t]=day
+            entry_amounts.append(trade["qty"]*trade["price"]+trade["fee"])
+        elif not trade.get("partial") and t in entries:
+            holding_days.append((day-entries.pop(t)).days)
+    # Les positions ouvertes ne sont pas assimilées à des allers-retours clôturés.
+    open_days=[(end-d).days for d in entries.values()]
+    complete_years=[year for year in returns if date(int(year),1,1)>=start and date(int(year),12,31)<=end]
     return {"data":"SYNTHETIQUE — aucune performance réelle" if synthetic else "Historique quotidien fourni",
             "model":"ARCHIVES_FONDAMENTAUX_CONSENSUS" if archives is not None else "TECHNIQUE_MOMENTUM_SEULEMENT",
             "start":start.isoformat(),"end":end.isoformat(),"universe_size":len(universe),
@@ -263,9 +274,26 @@ def replay(hist,universe,start,end,archives=None,synthetic=False):
             "max_drawdown":stats["max_drawdown"],"closed_trades":stats["trades_clos"],"partial_exits":stats["partial_exits"],"realized_profit":stats["realized_profit"],
             "win_rate":stats["taux_reussite"],"fees_eur":round(fees,2),
             "avg_exposure":float(np.mean(exposure)),"annual_returns":returns,
+            "calendar_target":config.TARGET_ANNUAL,
+            "full_calendar_years":len(complete_years),
+            "calendar_years_target_met":sum(returns[y]>=config.TARGET_ANNUAL for y in complete_years),
+            "avg_entry_eur":float(np.mean(entry_amounts)) if entry_amounts else None,
+            "median_holding_days_closed":float(np.median(holding_days)) if holding_days else None,
+            "max_holding_days_closed":max(holding_days,default=None),
+            "max_holding_days_open":max(open_days,default=None),
+            "line_budget_eur":config.MAX_LINE_EUR,
+            "position_cap":config.MAX_POSITIONS,
+            "risk_per_line_eur":config.MAX_RISK_EUR,
+            "risk_total_eur":config.MAX_TOTAL_RISK_EUR,
+            "trailing_after_partial_only":after_partial_only,
             "benchmarks_total_return_eur":bench,"end_cash_eur":round(st["cash"],2),
             "open_positions":len(st["positions"]),"weeks_analyzed":analyzed,
             "weeks_with_candidates":candidate_weeks,"weeks_incomplete_price_coverage":skips,
+            "filter_audit_title_weeks":filter_totals,
+            "weeks_with_buy_plan":weeks_with_buy_plan,
+            "weeks_candidates_but_no_buy_plan":weeks_with_unplanned_candidates,
+            "planned_buys":planned_buys,
+            "executed_buys":sum(t["side"]=="BUY" for t in st["trades"]),
             "scores_missing":missing_full_scores,"partial_valuation_days":marks,
             "limitations":["Univers actuel: biais de survivance et de sélection.",
                 "Cours ajustés: unités historiques synthétiques, frais 0,1%, pas de spread ni fiscalité.",
@@ -275,6 +303,29 @@ def replay(hist,universe,start,end,archives=None,synthetic=False):
                 "Jours fériés/cours absents: pas de report des ordres du lundi.",
                 "Objectif graphique non garanti ; sortie partielle feux stop/objectif ambigus traités stop d’abord.",
                 "Aucune optimisation de paramètres. Pas de preuve de rendement futur."]}
+
+# Comparaison causale de tailles, fixée avant d'observer les résultats V6.
+# Ces paramètres temporaires concernent exclusivement le backtest séparé.
+@contextmanager
+def size_parameters(line,cap):
+    values={"MAX_LINE_EUR":line,"MAX_POSITIONS":cap,"MAX_WEIGHT":line/config.CAPITAL}
+    original={key:getattr(config,key) for key in values}
+    try:
+        for key,value in values.items():setattr(config,key,value)
+        yield
+    finally:
+        for key,value in original.items():setattr(config,key,value)
+
+def compare_sizes(hist,universe,start,end,archives=None,synthetic=False):
+    specs=[(1000,20,False),(2000,10,False),(2500,8,False),(4000,5,False),
+           (2000,10,True)]
+    comparisons=[];cache={}
+    for line,cap,after_partial in specs:
+        with size_parameters(line,cap):
+            result=replay(hist,universe,start,end,archives,synthetic,cache,after_partial)
+        comparisons.append(result)
+    return comparisons
+
 
 def synthetic_data(universe,start,end):
     dates=pd.bdate_range(start-timedelta(days=550),end)
@@ -301,6 +352,7 @@ def main():
     parser.add_argument("--end",type=date.fromisoformat,default=date(2025,12,31))
     parser.add_argument("--allow-partial",action="store_true",help="Diagnostic Yahoo uniquement : exclusions explicites, minimum 70 % et deux régions si demandées.")
     parser.add_argument("--universe",choices=["base","expanded","indices"],default="indices",help="Univers initial, V4, ou trois indices V5 (composition actuelle, biais de survivance).")
+    parser.add_argument("--size-comparison",action="store_true",help="Comparer quatre budgets par ligne, puis stop suiveur après prise partielle, sans changer le moteur opérationnel.")
     parser.add_argument("--scores",type=Path,help="Archives point-in-time fondamentaux/consensus JSON")
     parser.add_argument("--output",type=Path,default=Path("backtest_result.json"))
     args=parser.parse_args()
@@ -310,7 +362,18 @@ def main():
     if args.demo:hist=synthetic_data(universe,args.start,args.end)
     elif args.csv:hist=read_csvs(args.csv,required_assets(universe))
     else:hist,universe,excluded=download_history(universe,args.start,args.end,args.allow_partial)
-    result=replay(hist,universe,args.start,args.end,load_archives(args.scores),args.demo)
+    archives=load_archives(args.scores)
+    if args.size_comparison:
+        results=compare_sizes(hist,universe,args.start,args.end,archives,args.demo)
+        result=results[0]
+        selected_metrics=("line_budget_eur","position_cap","risk_per_line_eur","risk_total_eur","trailing_after_partial_only",
+                          "final_eur","net_return","annualized_return","max_drawdown","closed_trades","partial_exits","win_rate","avg_exposure",
+                          "avg_entry_eur","median_holding_days_closed","max_holding_days_closed","max_holding_days_open",
+                          "calendar_years_target_met","full_calendar_years","annual_returns","planned_buys","executed_buys")
+        result["size_comparison"]=[{k:r[k] for k in selected_metrics} for r in results]
+        result["limitations"].append("Comparaison exploratoire des tailles après examen du V5. Risque par ligne et cumulé inchangés ; aucune variante sélectionnée ni validée. Le cinquième scénario n'active le stop suiveur qu'après prise partielle, sans supprimer le stop initial ni les sorties de tendance.")
+    else:
+        result=replay(hist,universe,args.start,args.end,archives,args.demo)
     result["universe_mode"]=args.universe
     result["requested_universe_size"]=len(requested)
     result["included_tickers"]=universe

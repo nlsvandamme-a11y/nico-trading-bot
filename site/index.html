@@ -253,9 +253,22 @@ button.slip .meta,button.rk .meta {display:block;}
     }
     if(DATA.scan){
       var sc=DATA.scan;
-      s.appendChild(h("div",{class:"card detail-card"},h("h3",null,"Couverture de l’analyse"),h("p",null,sc.scanned+" / "+sc.requested+" instruments avec données techniques"),
+      var coverageCard=h("div",{class:"card detail-card"},h("h3",null,"Couverture de l’analyse"),h("p",null,sc.scanned+" / "+sc.requested+" instruments avec données techniques"),
         h("p",{class:"detail-sub"},sc.entry_data_ok?"Couverture suffisante pour examiner les achats.":"Nouveaux achats bloqués : couverture insuffisante ou composition périmée."),
-        h("p",{class:"detail-sub"},sc.technical_candidates+" préfiltrés · "+sc.full_scored+" scores complets · "+sc.stock_count+" actions distinctes + "+sc.etf_count+" ETF")));
+        h("p",{class:"detail-sub"},sc.technical_candidates+" préfiltrés · "+sc.full_scored+" scores complets · "+sc.stock_count+" actions distinctes + "+sc.etf_count+" ETF"));
+      if(sc.filter_audit){
+        var labels={indice:"Indice défavorable ou indisponible",tendance:"Tendance non confirmée",objectif_absent:"Pas d’objectif graphique",potentiel_insuffisant:"Potentiel de 20 % ou moins",score_absent:"Note indisponible",score_insuffisant:"Note maximale insuffisante",taille:"Taille ou risque incompatible",admissible:"Préfiltre validé"};
+        var audit=h("details",{class:"macro-details"},h("summary",null,"Pourquoi les titres sont-ils écartés ?"),
+          h("p",{class:"detail-sub"},"Premier filtre bloquant par instrument ; chaque titre analysé n’est compté qu’une fois."));
+        Object.keys(labels).forEach(function(k){audit.appendChild(h("p",{class:"detail-sub"},labels[k]+" : "+(sc.filter_audit[k]||0)));});
+        if(sc.full_filter_audit){
+          var f=sc.full_filter_audit;
+          audit.appendChild(h("p",{class:"detail-sub"},"Parmi les préfiltrés : "+(f.score_absent||0)+" sans note complète, "+(f.score_insuffisant||0)+" sous 80/100, "+(f.admissible||0)+" techniquement admissibles."));
+        }
+        if(number(sc.planned_buys))audit.appendChild(h("p",{class:"detail-sub"},sc.planned_buys+" achat(s) fictif(s) planifié(s) après les contrôles du portefeuille et du contexte macro."));
+        coverageCard.appendChild(audit);
+      }
+      s.appendChild(coverageCard);
     }
     var decisions = DATA.decisions || DATA.orders;
     if (!decisions.length) {
