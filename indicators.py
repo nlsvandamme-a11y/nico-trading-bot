@@ -42,7 +42,7 @@ def atr(df, n=14):
     tr = pd.concat([df["High"] - df["Low"], (df["High"] - pc).abs(), (df["Low"] - pc).abs()], axis=1).max(axis=1)
     return tr.ewm(alpha=1/n, adjust=False, min_periods=n).mean()
 
-def technical_features(df, cutoff=None, base_lengths=(20,)):
+def technical_features(df, cutoff=None, base_lengths=(13,20,26)):
     cutoff = cutoff or last_closed_friday()
     w = weekly_bars(df, cutoff)
     if w is None or len(w) < 53 or w.index[-1].date() != cutoff:
@@ -62,8 +62,24 @@ def technical_features(df, cutoff=None, base_lengths=(20,)):
         "volume_ratio": float(w["Volume"].iloc[-1] / w["Volume"].iloc[-21:-1].mean()) if w["Volume"].iloc[-21:-1].mean()>0 else 0.0,
     }
     if last<=0 or not all(math.isfinite(v) for v in feats.values()):return None
+    feats["bollinger"]=bollinger_features(c)
     feats["target"]=chart_target(w,base_lengths)
     return feats
+
+def bollinger_features(c):
+    mid=c.rolling(20).mean()
+    sd=c.rolling(20).std(ddof=0)
+    upper=mid+2*sd
+    lower=mid-2*sd
+    width=(upper-lower)/mid
+    recent=width.iloc[-53:-1].dropna()
+    if len(recent)<20 or not np.isfinite(width.iloc[-1]):
+        return None
+    compressed=bool(width.iloc[-4:-1].min()<=recent.quantile(.25))
+    expanding=bool(width.iloc[-1]>width.iloc[-2] and upper.iloc[-1]>upper.iloc[-2])
+    return {"upper":float(upper.iloc[-1]),"lower":float(lower.iloc[-1]),
+            "width":float(width.iloc[-1]),"compressed":compressed,"expanding":expanding,
+            "bullish":bool(compressed and expanding and c.iloc[-1]>=mid.iloc[-1]+sd.iloc[-1])}
 
 def weekly_chart(df, cutoff, count=36):
     """Série indexée (base 100 à la première clôture affichée).
