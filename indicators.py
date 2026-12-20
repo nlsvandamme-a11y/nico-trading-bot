@@ -61,7 +61,9 @@ def technical_features(df, cutoff=None):
         "high20": float(w["High"].iloc[-21:-1].max()),
         "volume_ratio": float(w["Volume"].iloc[-1] / w["Volume"].iloc[-21:-1].mean()) if w["Volume"].iloc[-21:-1].mean()>0 else 0.0,
     }
-    return feats if last > 0 and all(math.isfinite(v) for v in feats.values()) else None
+    if last<=0 or not all(math.isfinite(v) for v in feats.values()):return None
+    feats["target"]=chart_target(w)
+    return feats
 
 def weekly_chart(df, cutoff, count=36):
     """Série indexée (base 100 à la première clôture affichée).
@@ -84,3 +86,39 @@ def weekly_chart(df, cutoff, count=36):
             item[name]=round(value/base*100,4) if math.isfinite(value) else None
         out.append(item)
     return out
+
+def chart_target(weekly):
+    """Objectif chartiste déterministe, ni prévision ni objectif d'analyste.
+    Résistance déjà confirmée ou projection de la hauteur d'une consolidation
+    de 20 semaines. Les bougies après la clôture du signal sont interdites.
+    """
+    if weekly is None or len(weekly)<53:return None
+    w=weekly.tail(104)
+    h=w.High.to_numpy(dtype=float);l=w.Low.to_numpy(dtype=float);c=w.Close.to_numpy(dtype=float)
+    if not (np.isfinite(h).all() and np.isfinite(l).all() and np.isfinite(c).all() and
+            (l>0).all() and (h>=c).all() and (l<=c).all()):return None
+    last=float(c[-1])
+    # Sommet confirmé par deux semaines de part et d'autre, avant la bougie signal.
+    peaks=[float(h[i]) for i in range(2,len(h)-3)
+           if h[i]>=max(h[i-2:i]) and h[i]>=max(h[i+1:i+3]) and h[i]>min(h[i-2:i+3])]
+    overhead=min((v for v in peaks if v>last*1.005),default=None)
+    # Cassure d'une base: 20 semaines précédentes, au moins deux contacts
+    # à chaque borne (tolérance 5 % de la hauteur, contacts espacés de 3 semaines).
+    base_h=h[-21:-1];base_l=l[-21:-1]
+    top=float(max(base_h));bottom=float(min(base_l));height=top-bottom
+    def contacts(values,bound):
+        hits=[i for i,v in enumerate(values) if abs(v-bound)<=height*.05]
+        return len(hits)>=2 and hits[-1]-hits[0]>=3
+    if (height>0 and .10<=height/bottom<=.60 and top<last<=top*1.05
+            and contacts(base_h,top) and contacts(base_l,bottom)):
+        target=top+height
+        if overhead is not None:target=min(target,overhead)
+        if target>last:
+            return {"method":"Cassure de consolidation (projection de hauteur)",
+                    "target_local":target,"upside":target/last-1,
+                    "resistance":top,"support":bottom,"horizon":"4–24 semaines, hypothèse"}
+    if overhead is not None:
+        return {"method":"Retour vers la prochaine résistance historique",
+                "target_local":overhead,"upside":overhead/last-1,
+                "resistance":overhead,"support":None,"horizon":"4–24 semaines, hypothèse"}
+    return None

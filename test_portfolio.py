@@ -51,18 +51,18 @@ class ScannerTests(unittest.TestCase):
         self.assertTrue(all(r["cutoff"]=="2026-12-18" for r in rows))
 
 def pick(ticker,price=100,atr=2):
-    return {"ticker":ticker,"score":90,"alloc":2500,"trend_ok":True,
-            "f":{"price":price,"price_eur":price,"atr_eur":atr,"sma40":90}}
+    return {"ticker":ticker,"score":90,"alloc":1000,"trend_ok":True,
+            "f":{"price":price,"price_eur":price,"atr_eur":atr,"sma40":90,"target":{"target_local":price*1.5,"upside":.5,"method":"test"}}}
 
 def order(ticker,qty=25):
-    return {"ticker":ticker,"side":"BUY","qty":qty,"stop":96,"risk_distance":4,"why":"test"}
+    return {"ticker":ticker,"side":"BUY","qty":qty,"stop":96,"risk_distance":4,"why":"test","target_local":180,"target_eur":180,"reference_fx":1}
 
 class PortfolioTests(unittest.TestCase):
     def test_initial_risk_and_limits(self):
         state=pf.new_state(); picks=[pick(str(i),100,4) for i in range(10)]
         prices={p["ticker"]:100 for p in picks}
         orders=pf.plan_orders(state,picks,prices)
-        self.assertLessEqual(len(orders),8)
+        self.assertLessEqual(len(orders),config.MAX_POSITIONS)
         self.assertLessEqual(sum(o["qty"]*o["risk_distance"] for o in orders),400)
         self.assertTrue(all(o["qty"]*o["risk_distance"]<=100 for o in orders))
         pf.execute(state,orders,prices)
@@ -72,7 +72,7 @@ class PortfolioTests(unittest.TestCase):
     def test_gap_resizes_and_duplicate_does_not_buy(self):
         state=pf.new_state()
         trade=pf.execute(state,[order("A",qty=25)],{"A":130})[0]
-        self.assertLessEqual(trade["qty"]*130*(1+pf.FEE),2500)
+        self.assertLessEqual(trade["qty"]*130*(1+pf.FEE),config.MAX_LINE_EUR)
         self.assertEqual(state["positions"]["A"]["stop"],126)
         self.assertEqual(pf.execute(state,[order("A")],{"A":130}),[])
 
@@ -82,9 +82,9 @@ class PortfolioTests(unittest.TestCase):
         self.assertEqual(pf.execute(state,[order("B")],{"B":100}),[])
 
     def test_fee_pnl_and_drawdown(self):
-        state=pf.new_state();pf.execute(state,[order("A",1)],{"A":100})
+        state=pf.new_state();pf.execute(state,[order("A",2)],{"A":100})
         trade=pf.execute(state,[{"side":"SELL","ticker":"A","qty":1,"why":"test"}],{"A":110})[0]
-        self.assertAlmostEqual(trade["pnl"],9.79)
+        self.assertAlmostEqual(trade["pnl"],19.58)
         pf.mark(state,{},"2026-12-21");pf.mark(state,{},"2026-12-21")
         self.assertEqual(len(state["equity"]),1)
         state["equity"]=[{"date":"2026-12-21","value":18000}]

@@ -247,7 +247,6 @@ button.slip .meta,button.rk .meta {display:block;}
     var decisions = DATA.decisions || DATA.orders;
     if (!decisions.length) {
       s.appendChild(h("div", { class: "empty" }, "Aucun ordre cette semaine. Le portefeuille reste tel quel."));
-      return s;
     }
     var order = { SELL: 0, BUY: 1 };
     decisions.slice().sort(function (a, b) { return order[a.side] - order[b.side]; }).forEach(function (o) {
@@ -272,6 +271,19 @@ button.slip .meta,button.rk .meta {display:block;}
       card.addEventListener("click",function(){openDetail(o.ticker,"lundi");});
       s.appendChild(card);
     });
+    var journal=DATA.journal||DATA.executions||[];
+    if(journal.length){
+      s.appendChild(h("h2",null,"Dernières exécutions simulées"));
+      journal.slice().reverse().forEach(function(e){
+        var info=INSTRUMENTS[e.ticker]||{},buy=e.side==="BUY";
+        var card=h("button",{type:"button",class:"slip "+(buy?"buy":"sell"),"aria-label":"Ouvrir la fiche "+(info.name||e.ticker)+" · exécution "+e.date},
+          h("span",{class:"row"},h("span",{class:"tk"},e.ticker),h("span",{class:"verb"},(buy?"Achat":e.partial?"Vente partielle":"Vente totale")+" · "+e.qty+" ›")),
+          h("span",{class:"ticker-name"},info.name||""),
+          h("span",{class:"meta"},e.date+" · "+eur2.format(e.price)+" / titre · "+(e.why||"")+(number(e.pnl)?" · "+eur2.format(e.pnl)+" résultat":"")));
+        card.addEventListener("click",function(){openDetail(e.ticker,"lundi");});
+        s.appendChild(card);
+      });
+    }
     return s;
   }
 
@@ -307,8 +319,15 @@ button.slip .meta,button.rk .meta {display:block;}
     s.appendChild(h("div", { class: "stats" },
       h("div", { class: "card" }, h("b", { class: "num" }, eur.format(p.cash)), h("span", null, "Liquidités")),
       h("div", { class: "card" }, h("b", { class: "num " + sign(st.max_drawdown + 1) }, pctf.format(st.max_drawdown)), h("span", null, "Pire recul")),
-      h("div", { class: "card" }, h("b", { class: "num" }, String(st.trades_clos)), h("span", null, "Ventes réalisées")),
-      h("div", { class: "card" }, h("b", { class: "num" }, st.taux_reussite == null ? "n/d" : Math.round(st.taux_reussite * 100) + " %"), h("span", null, "Ventes gagnantes"))));
+      h("div", { class: "card" }, h("b", { class: "num" }, String(st.trades_clos)), h("span", null, "Lignes clôturées")),
+      h("div", { class: "card" }, h("b", { class: "num" }, st.taux_reussite == null ? "n/d" : Math.round(st.taux_reussite * 100) + " %"), h("span", null, "Lignes gagnantes"))));
+    if(p.capacity){
+      var c=p.capacity;
+      s.appendChild(h("div",{class:"card detail-card"},h("h3",null,"Capacité du portefeuille"),
+        h("p",null,p.positions.length+" / "+c.limit+" lignes · "+c.bonus+" bonus autorisé(s)"),
+        h("p",{class:"detail-sub"},"Trimestre glissant : "+(number(c.quarter_return)?pctf.format(c.quarter_return):"historique insuffisant")+" · bénéfices réalisés : "+eur2.format(c.realized_profit)),
+        h("p",{class:"detail-sub"},"Ventes partielles : "+(st.partial_exits||0))));
+    }
     var svg = curveSvg(p.curve);
     if (svg) s.appendChild(h("div", { class: "card" }, svg));
     if (!p.positions.length) {
@@ -320,8 +339,9 @@ button.slip .meta,button.rk .meta {display:block;}
         h("div", { class: "row" },
           h("span", { class: "tk" }, x.ticker),
           h("span", { class: "num " + sign(x.pnl) }, pctf.format(x.pnl_pct))),
-        h("div", { class: "meta num" }, x.qty + " titres · entrée " + eur2.format(x.entry) + " · cours " + eur2.format(x.price) + (x.stale ? " (dernier connu)" : "")),
-        h("div", { class: "meta num" }, "Stop " + dec.format(x.stop) + " · résultat " + eur2.format(x.pnl))));
+        h("div", { class: "meta num" }, x.qty + (x.half_taken?" / "+x.initial_qty+" titres · moitié vendue":" titres") + " · entrée " + eur2.format(x.entry) + " · cours " + eur2.format(x.price) + (x.stale ? " (dernier connu)" : "")),
+        h("div", { class: "meta num" }, (x.half_taken?"Stop suiveur ":"Stop ") + eur2.format(x.stop) + " · résultat latent " + eur2.format(x.pnl)),
+        number(x.take_profit_estimate)&&!x.half_taken?h("div",{class:"meta num"},"Seuil indicatif de vente partielle : "+eur2.format(x.take_profit_estimate)+" (change à l’entrée)"):null));
     });
     return s;
   }
@@ -345,6 +365,7 @@ button.slip .meta,button.rk .meta {display:block;}
       var card=h("button",{type:"button",class:"card rk"+(held[r.ticker]?" in":"") ,"aria-label":"Ouvrir la fiche "+(info.name||r.ticker)},
         h("span",{class:"row"},h("span",{class:"tk"},r.ticker),h("span",{class:"score"},r.score==null?"n/d":String(Math.round(r.score))+" ›")),
         h("span",{class:"ticker-name"},info.name||""),
+        h("span",{class:"meta"},r.analysis&&r.analysis.target?"Potentiel graphique "+pctf.format(r.analysis.target.upside)+" · "+(r.analysis.target.upside>0.20?"filtre validé":"écarté"):"Objectif graphique indisponible"),
         h("span",{class:"bars"},bar("Technique",r.tech),bar("Fondamental",r.fund),bar("Consensus",r.cons),bar("Momentum",r.momentum)),
         h("span",{class:"meta"},r.etf?"ETF · score technique/momentum provisoire":"Consensus : "+(r.consensus_source||"n/d")+(r.consensus_date?" · "+r.consensus_date:"")));
       card.addEventListener("click",function(){openDetail(r.ticker,"titres");});
@@ -359,7 +380,7 @@ button.slip .meta,button.rk .meta {display:block;}
     s.appendChild(h("h2", null, "Règles de gestion"));
     var items = [
       ["Capital de départ", eur.format(DATA.capital)],
-      ["Positions maximum", String(r.max_positions)],
+      ["Positions maximum", String(r.max_positions)+(r.max_bonus_positions?" + "+r.max_bonus_positions+" bonus conditionnels":"")],
       ["Montant maximum par ligne", r.max_line_eur == null ? Math.round(r.max_weight * 100) + " %" : eur.format(r.max_line_eur)],
       ["Risque initial maximum par ligne", r.max_risk_eur == null ? "n/d" : eur.format(r.max_risk_eur)],
       ["Risque cumulé prévu maximum", r.max_total_risk_eur == null ? "n/d" : eur.format(r.max_total_risk_eur)],
@@ -380,7 +401,10 @@ button.slip .meta,button.rk .meta {display:block;}
       h("li",null,"Consensus : objectif de cours et recommandation moyenne ; Zonebourse si saisi et datant de 30 jours maximum, sinon Yahoo Finance si disponible."),
       h("li",null,"Momentum : comparaison avec un indice de référence sur 3 et 6 mois. Score incomplet : aucun achat."),
       h("li",null,"ETF : note provisoire de 70 % technique et 30 % momentum, sans consensus d'entreprise."),
-      h("li",null,"Sorties : stop, ou (si score disponible) score inférieur à "+(r.exit_score||55)+" ou cours sous la MM40."));
+      h("li",null,r.min_tech_upside!=null?"Potentiel graphique strictement supérieur à "+Math.round(r.min_tech_upside*100)+" % : résistance historique ou projection de consolidation. Sans objectif mesurable, pas d’achat. Vérification à l’ouverture.":"Rapport ancien : filtre d’objectif non disponible."),
+      h("li",null,r.take_profit!=null?"Vendre une fois la moitié des titres (arrondie à l’entier inférieur) au premier seuil atteint : objectif graphique ou +"+Math.round(r.take_profit*100)+" % net des frais simulés, hors impôts. Deux titres minimum à l’achat.":"Rapport ancien : prise de bénéfices partielle non disponible."),
+      h("li",null,"Avant la prise de bénéfices : stop, score inférieur à "+(r.exit_score||55)+" ou cours sous la MM40. Après la prise de bénéfices : stop relevé au seuil de rentabilité frais inclus si possible, puis stop suiveur hebdomadaire qui ne descend jamais."),
+      h("li",null,r.quarter_target!=null?"Bonus : après "+r.quarter_days+" jours d’historique, rendement trimestriel glissant ≥ "+pctf.format(r.quarter_target)+" et bénéfices réalisés et globaux positifs. Une ligne de plus par "+eur.format(r.max_line_eur)+" de bénéfices admissibles, maximum "+r.max_bonus_positions+". Sans levier ni obligation d’achat.":"Rapport ancien : capacité bonus non disponible."));
     s.appendChild(h("div",{class:"card detail-card"},h("h3",null,"Règles d’analyse appliquées"),
       h("p",null,weights?"Actions : "+Math.round(weights.technical*100)+" % technique · "+Math.round(weights.fundamental*100)+" % fondamentaux · "+Math.round(weights.consensus*100)+" % consensus · "+Math.round(weights.momentum*100)+" % momentum.":"Pondérations non disponibles dans les anciens rapports."),
       ruleList));
@@ -406,12 +430,13 @@ button.slip .meta,button.rk .meta {display:block;}
     if(text!=null)n.textContent=text;
     return n;
   }
-  function buildWeeklyChart(rows){
+  function buildWeeklyChart(rows,targetIndex){
     if(!Array.isArray(rows)||rows.length<2)return null;
     rows=rows.filter(function(r){return ["open","high","low","close"].every(function(k){return number(r[k]);});});
     if(rows.length<2)return null;
     var values=[];
     rows.forEach(function(r){["high","low","mm20","mm40"].forEach(function(k){if(number(r[k]))values.push(r[k]);});});
+    if(number(targetIndex))values.push(targetIndex);
     var lo=Math.min.apply(null,values),hi=Math.max.apply(null,values),span=hi-lo||1;
     lo-=span*.06;hi+=span*.06;
     var W=340,H=210,L=36,R=8,T=10,B=25,step=(W-L-R)/rows.length;
@@ -433,6 +458,7 @@ button.slip .meta,button.rk .meta {display:block;}
       rows.forEach(function(r,i){if(!number(r[spec[0]])){on=false;return;}d+=(on?"L":"M")+x(i).toFixed(2)+" "+y(r[spec[0]]).toFixed(2)+" ";on=true;});
       if(d)svg.appendChild(svgEl("path",{d:d,fill:"none",stroke:spec[1],"stroke-width":2,"stroke-linejoin":"round"}));
     });
+    if(number(targetIndex))svg.appendChild(svgEl("line",{x1:L,x2:W-R,y1:y(targetIndex),y2:y(targetIndex),stroke:"#b28be9","stroke-width":1.5,"stroke-dasharray":"5 3",class:"target-line"}));
     [0,Math.floor((rows.length-1)/2),rows.length-1].forEach(function(i){
       var r=rows[i],text=r.date.slice(5,7)+"/"+r.date.slice(2,4);
       svg.appendChild(svgEl("text",{x:x(i),y:H-6,"text-anchor":i===0?"start":i===rows.length-1?"end":"middle",class:"chart-axis"},text));
@@ -473,10 +499,24 @@ button.slip .meta,button.rk .meta {display:block;}
       var execution=(DATA.executions||[]).find(function(x){return x.ticker===ticker&&x.side===o.side;});
       if(execution)orderCard.appendChild(h("p",{class:"detail-sub"},"Exécution simulée : "+execution.date+" · "+execution.qty+" titres à "+eur2.format(execution.price)));
     }
+    var journal=(DATA.journal||DATA.executions||[]).filter(function(x){return x.ticker===ticker;});
+    journal.slice().reverse().forEach(function(e){
+      orderCard.appendChild(h("p",{class:"detail-sub"},e.date+" · "+(e.side==="BUY"?"Achat":e.partial?"Vente partielle":"Vente totale")+" de "+e.qty+" à "+eur2.format(e.price)+" · "+(e.why||"")+(number(e.pnl)?" · "+eur2.format(e.pnl):"")));
+    });
+    if(o&&number(o.target_local))orderCard.appendChild(h("p",null,"Objectif figé : "+val(o.target_local)+" "+(r.currency||"")+" · potentiel "+pctf.format(o.target_upside)+" · "+(o.target_method||"")));
     s.appendChild(orderCard);
     var graph=h("div",{class:"card detail-card"},h("h3",null,"Graphique hebdomadaire"),
       h("div",{class:"chart-legend"},h("span",null,h("i",{style:"background:var(--gain)"}),"Hausse"),h("span",null,h("i",{style:"background:var(--loss)"}),"Baisse"),h("span",null,h("i",{style:"background:#d4b25a"}),"MM20"),h("span",null,h("i",{style:"background:#6f9ee8"}),"MM40")));
-    var svg=buildWeeklyChart(a.chart);
+    var target=a.target,ti=null;
+    if(target&&number(target.target_local)){
+      graph.appendChild(h("p",null,"Objectif graphique : "+val(target.target_local)+" "+(r.currency||"")+" · potentiel "+pctf.format(target.upside)+" · "+target.method));
+      graph.appendChild(h("p",{class:"detail-sub"},"Horizon indicatif : 4 à 24 semaines. Projection technique, sans garantie de hausse ni de délai."));
+      if(Array.isArray(a.chart)&&a.chart.length&&number(a.price_local)&&a.price_local>0){
+        ti=a.chart[a.chart.length-1].close*target.target_local/a.price_local;
+        graph.appendChild(h("div",{class:"chart-legend"},h("span",null,h("i",{style:"background:#b28be9"}),"Objectif graphique")));
+      }
+    }
+    var svg=buildWeeklyChart(a.chart,ti);
     if(svg){graph.appendChild(svg);graph.appendChild(h("p",{class:"detail-sub"},"Base 100 · "+(DATA.demo?"Données synthétiques":"Cours historiques ajustés")+" · jusqu’à "+(a.cutoff||DATA.cutoff)));}
     else{graph.appendChild(h("p",{class:"chart-fallback"},"Série détaillée indisponible dans ce rapport. Aucun graphique inventé."));}
     graph.appendChild(h("a",{class:"source-link",href:"https://finance.yahoo.com/quote/"+encodeURIComponent(ticker)+"/chart/",target:"_blank",rel:"noopener noreferrer"},"Graphique de marché externe ↗"));
@@ -492,6 +532,7 @@ button.slip .meta,button.rk .meta {display:block;}
       why.appendChild(reason("Histogramme MACD positif",val(a.macd_hist)+" · 15 pts",number(a.macd_hist)?a.macd_hist>0:null));
       why.appendChild(reason("Clôture au-dessus de la résistance 20 semaines",val(a.high20)+" "+cur+" · 15 pts, non obligatoire",number(a.high20)?a.price_local>a.high20:null));
       why.appendChild(reason("Volume ≥ 1,2 × moyenne des 20 semaines",val(a.volume_ratio)+" × · 10 pts, non obligatoire",number(a.volume_ratio)?a.volume_ratio>=1.2:null));
+      why.appendChild(reason("Potentiel graphique > 20 %",a.target?pctf.format(a.target.upside)+" · "+a.target.method:"Objectif non mesurable",a.target?a.target.upside>0.20:false));
       why.appendChild(reason("Score d’entrée",number(r.score)?Math.round(r.score)+" / 100":"n/d",number(r.score)?r.score>=DATA.rules.min_score:null));
     }
     s.appendChild(why);

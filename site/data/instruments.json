@@ -158,5 +158,181 @@
     "currency": "EUR",
     "description": "ETF capitalisant visant à reproduire le S&P 500, indice de grandes entreprises américaines.",
     "source": "https://www.ishares.com/uk/individual/en/products/253743/cspx"
+  },
+  "TTE.PA": {
+    "name": "TotalEnergies SE",
+    "isin": "FR0000120271",
+    "description": "Production et distribution d’énergie : pétrole, gaz, électricité et renouvelables.",
+    "market": "Euronext Paris",
+    "currency": "EUR",
+    "source": "https://live.euronext.com/en/popout-page/getIndexComposition/FR0003500008-XPAR"
+  },
+  "SAN.PA": {
+    "name": "Sanofi SA",
+    "isin": "FR0000120578",
+    "description": "Groupe pharmaceutique spécialisé dans les médicaments et vaccins.",
+    "market": "Euronext Paris",
+    "currency": "EUR",
+    "source": "https://live.euronext.com/en/popout-page/getIndexComposition/FR0003500008-XPAR"
+  },
+  "BNP.PA": {
+    "name": "BNP Paribas SA",
+    "isin": "FR0000131104",
+    "description": "Services bancaires, financement des entreprises, épargne et gestion d’actifs.",
+    "market": "Euronext Paris",
+    "currency": "EUR",
+    "source": "https://live.euronext.com/en/popout-page/getIndexComposition/FR0003500008-XPAR"
+  },
+  "CS.PA": {
+    "name": "AXA SA",
+    "isin": "FR0000120628",
+    "description": "Assurance dommages, santé, vie et services associés aux risques.",
+    "market": "Euronext Paris",
+    "currency": "EUR",
+    "source": "https://live.euronext.com/en/popout-page/getIndexComposition/FR0003500008-XPAR"
+  },
+  "DG.PA": {
+    "name": "VINCI SA",
+    "isin": "FR0000125486",
+    "description": "Concessions autoroutières et aéroportuaires, construction et infrastructures énergétiques.",
+    "market": "Euronext Paris",
+    "currency": "EUR",
+    "source": "https://live.euronext.com/en/popout-page/getIndexComposition/FR0003500008-XPAR"
+  },
+  "BN.PA": {
+    "name": "Danone SA",
+    "isin": "FR0000120644",
+    "description": "Alimentation : produits laitiers et végétaux, eaux et nutrition spécialisée.",
+    "market": "Euronext Paris",
+    "currency": "EUR",
+    "source": "https://live.euronext.com/en/popout-page/getIndexComposition/FR0003500008-XPAR"
+  },
+  "AI.PA": {
+    "name": "L’Air Liquide SA",
+    "isin": "FR0000120073",
+    "description": "Gaz industriels et médicaux, solutions pour les industries et la santé.",
+    "market": "Euronext Paris",
+    "currency": "EUR",
+    "source": "https://live.euronext.com/en/popout-page/getIndexComposition/FR0003500008-XPAR"
+  },
+  "ENGI.PA": {
+    "name": "Engie SA",
+    "isin": "FR0010208488",
+    "description": "Production et distribution d’énergie, réseaux et services de transition énergétique.",
+    "market": "Euronext Paris",
+    "currency": "EUR",
+    "source": "https://live.euronext.com/en/popout-page/getIndexComposition/FR0003500008-XPAR"
+  },
+  "SAF.PA": {
+    "name": "Safran SA",
+    "isin": "FR0000073272",
+    "description": "Propulsion aéronautique, équipements d’avions et services associés.",
+    "market": "Euronext Paris",
+    "currency": "EUR",
+    "source": "https://live.euronext.com/en/popout-page/getIndexComposition/FR0003500008-XPAR"
+  },
+  "SGO.PA": {
+    "name": "Compagnie de Saint-Gobain SA",
+    "isin": "FR0000125007",
+    "description": "Fabrication et distribution de matériaux pour le bâtiment et l’industrie.",
+    "market": "Euronext Paris",
+    "currency": "EUR",
+    "source": "https://live.euronext.com/en/popout-page/getIndexComposition/FR0003500008-XPAR"
+  },
+  "ORA.PA": {
+    "name": "Orange SA",
+    "isin": "FR0000133308",
+    "description": "Télécommunications fixes et mobiles, réseaux et services numériques.",
+    "market": "Euronext Paris",
+    "currency": "EUR",
+    "source": "https://live.euronext.com/en/popout-page/getIndexComposition/FR0003500008-XPAR"
+  },
+  "EL.PA": {
+    "name": "EssilorLuxottica SA",
+    "isin": "FR0000121667",
+    "description": "Conception, fabrication et distribution de verres correcteurs, montures et solutions optiques.",
+    "market": "Euronext Paris",
+    "currency": "EUR",
+    "source": "https://live.euronext.com/en/popout-page/getIndexComposition/FR0003500008-XPAR"
+  },
+  "JPM": {
+    "name": "JPMorgan Chase & Co.",
+    "isin": "US46625H1005",
+    "description": "Banque diversifiée : banque de détail, financement, marchés et gestion d’actifs.",
+    "market": "NYSE",
+    "currency": "USD",
+    "source": "https://www.sec.gov/Archives/edgar/data/894240/000089424023000048/primary_doc.xml"
+  },
+  "MA": {
+    "name": "Mastercard Inc. — classe A",
+    "isin": "US57636Q1040",
+    "description": "Réseau mondial de paiements électroniques et services de traitement de transactions.",
+    "market": "NYSE",
+    "currency": "USD",
+    "source": "https://www.sec.gov/Archives/edgar/data/894240/000089424023000048/primary_doc.xml"
+  },
+  "KO": {
+    "name": "The Coca-Cola Company",
+    "isin": "US1912161007",
+    "description": "Développe des marques de boissons et leurs réseaux de distribution.",
+    "market": "NYSE",
+    "currency": "USD",
+    "source": "https://live.euronext.com/en/popout-page/getIndexComposition/NL0015436114-XAMS"
+  },
+  "PEP": {
+    "name": "PepsiCo Inc.",
+    "isin": "US7134481081",
+    "description": "Boissons et produits alimentaires, notamment snacks et céréales.",
+    "market": "Nasdaq",
+    "currency": "USD",
+    "source": "https://live.euronext.com/fr/product/indices/NL0015000I97-XAMS"
+  },
+  "PFE": {
+    "name": "Pfizer Inc.",
+    "isin": "US7170811035",
+    "description": "Recherche, développement et commercialisation de médicaments et vaccins.",
+    "market": "NYSE",
+    "currency": "USD",
+    "source": "https://live.euronext.com/fr/product/indices/NL0015000I97-XAMS"
+  },
+  "CSCO": {
+    "name": "Cisco Systems Inc.",
+    "isin": "US17275R1023",
+    "description": "Équipements de réseaux informatiques, cybersécurité et logiciels d’entreprise.",
+    "market": "Nasdaq",
+    "currency": "USD",
+    "source": "https://live.euronext.com/en/popout-page/getIndexComposition/NL0015436114-XAMS"
+  },
+  "C": {
+    "name": "Citigroup Inc.",
+    "isin": "US1729674242",
+    "description": "Services bancaires et financiers, paiements et activités de marchés.",
+    "market": "NYSE",
+    "currency": "USD",
+    "source": "https://live.euronext.com/en/popout-page/getIndexComposition/NL0015436114-XAMS"
+  },
+  "CME": {
+    "name": "CME Group Inc. — classe A",
+    "isin": "US12572Q1058",
+    "description": "Opérateur de marchés de produits dérivés et services de compensation.",
+    "market": "Nasdaq",
+    "currency": "USD",
+    "source": "https://live.euronext.com/en/popout-page/getIndexComposition/NL0015436114-XAMS"
+  },
+  "CL": {
+    "name": "Colgate-Palmolive Company",
+    "isin": "US1941621039",
+    "description": "Produits d’hygiène bucco-dentaire, soins personnels et nutrition animale.",
+    "market": "NYSE",
+    "currency": "USD",
+    "source": "https://live.euronext.com/en/popout-page/getIndexComposition/NL0015436114-XAMS"
+  },
+  "PNC": {
+    "name": "The PNC Financial Services Group Inc.",
+    "isin": "US6934751057",
+    "description": "Banque de détail et services financiers aux entreprises et particuliers.",
+    "market": "NYSE",
+    "currency": "USD",
+    "source": "https://live.euronext.com/fr/product/indices/NL0015000I97-XAMS"
   }
 }

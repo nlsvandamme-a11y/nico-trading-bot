@@ -85,6 +85,10 @@ jobs:
     needs: tests
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        universe: [base, expanded]
     permissions:
       contents: read
     steps:
@@ -95,10 +99,10 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - name: Diagnostic historique technique + momentum 2021–2025
-        run: python backtest.py --yahoo --allow-partial --start 2021-01-01 --end 2025-12-31 --output backtest_result.json
+        run: python backtest.py --yahoo --universe ${{ matrix.universe }} --allow-partial --start 2021-01-01 --end 2025-12-31 --output backtest_result.json
       - uses: actions/upload-artifact@v4
         with:
-          name: backtest-2021-2025-agregats
+          name: backtest-2021-2025-${{ matrix.universe }}-agregats
           path: backtest_result.json
           retention-days: 7
 

@@ -156,7 +156,7 @@ def rank_at(hist,universe,cutoff,archives):
         else:
             score=scoring.global_score(tech,fund,cons,mom)
         rows.append({"ticker":t,"f":{**f,"price_eur":f["price"]*rate,"atr_eur":f["atr"]*rate},
-                     "score":score,"regime":wr.market_regime(b),"trend_ok":bool(scoring.trend_ok(f))})
+                     "score":score,"fx":rate,"regime":wr.market_regime(b),"trend_ok":bool(scoring.trend_ok(f))})
     return sorted(rows,key=lambda r:(-(r["score"] if r["score"] is not None else -1),r["ticker"]))
 
 def quote_at(hist,t,session):
@@ -167,7 +167,7 @@ def quote_at(hist,t,session):
     cl_fx=fx_at(hist,t,session)
     if op_fx is None or cl_fx is None: return None
     row=f.loc[stamp]
-    return {"open":float(row.Open)*op_fx,"low":float(row.Low)*op_fx,"close":float(row.Close)*cl_fx}
+    return {"open":float(row.Open)*op_fx,"low":float(row.Low)*op_fx,"high":float(row.High)*op_fx,"close":float(row.Close)*cl_fx,"fx":op_fx}
 
 def verified_period(hist,universe,start,end):
     # Ne pas publier des statistiques sur les cours d'une fraction cachée de l'univers.
@@ -206,7 +206,7 @@ def replay(hist,universe,start,end,archives=None,synthetic=False):
             eligible,cap=wr.entry_policy(ranked,{"status":"non renseigné"})
             picks=wr.build_portfolio(eligible)
             candidate_weeks+=int(bool(picks))
-            pending=pf.plan_orders(st,picks,prices,ranked,entry_limit=cap)
+            pending=pf.plan_orders(st,picks,prices,ranked,entry_limit=cap,day=cutoff)
             pf.trail_stops(st,{r["ticker"]:r["f"]["atr_eur"] for r in ranked},prices)
             planned_week=cutoff
         quotes={t:q for t in set(st["positions"])|{o["ticker"] for o in pending}
@@ -224,16 +224,11 @@ def replay(hist,universe,start,end,archives=None,synthetic=False):
             gap_tickers.update(o["ticker"] for o in gap)
             if d.weekday()==0:
                 orders=[o for o in pending if o["ticker"] in opening and o["ticker"] not in gap_tickers]
-                pf.execute(st,orders,seen,d.isoformat())
-        # Les stops intraday ne peuvent pas financer des achats du même matin.
+                pf.execute(st,orders,seen,d.isoformat(),fx_rates={t:q["fx"] for t,q in quotes.items() if t in opening})
+        # Traitement journalier identique au moteur virtuel, sans financer
+        # rétroactivement les achats de l'ouverture par une vente de séance.
         pending=[]
-        stops=[];fills={}
-        for t,p in st["positions"].items():
-            q=quotes.get(t)
-            if q and q["low"]<=p["stop"]:
-                stops.append({"ticker":t,"side":"SELL","qty":p["qty"],"why":"stop journalier"})
-                fills[t]=min(q["open"],p["stop"])
-        pf.execute(st,stops,fills,d.isoformat())
+        pf.session_exits(st,quotes,d.isoformat())
         closes={t:q["close"] for t,q in quotes.items()}
         for t,p in st["positions"].items():
             if t in closes:p["last_price"]=closes[t]
@@ -258,7 +253,7 @@ def replay(hist,universe,start,end,archives=None,synthetic=False):
             "start":start.isoformat(),"end":end.isoformat(),"universe_size":len(universe),
             "initial_eur":config.CAPITAL,"final_eur":end_value,"net_return":stats["perf"],
             "annualized_return":(end_value/config.CAPITAL)**(1/years)-1,
-            "max_drawdown":stats["max_drawdown"],"closed_trades":stats["trades_clos"],
+            "max_drawdown":stats["max_drawdown"],"closed_trades":stats["trades_clos"],"partial_exits":stats["partial_exits"],"realized_profit":stats["realized_profit"],
             "win_rate":stats["taux_reussite"],"fees_eur":round(fees,2),
             "avg_exposure":float(np.mean(exposure)),"annual_returns":returns,
             "benchmarks_total_return_eur":bench,"end_cash_eur":round(st["cash"],2),
@@ -271,6 +266,7 @@ def replay(hist,universe,start,end,archives=None,synthetic=False):
                 "Stops simulés au plus bas journalier; risque réel différent.",
                 "Benchmark buy-and-hold 100% investi sans frais; comparer exposition et drawdown.",
                 "Jours fériés/cours absents: pas de report des ordres du lundi.",
+                "Objectif graphique non garanti ; sortie partielle feux stop/objectif ambigus traités stop d’abord.",
                 "Aucune optimisation de paramètres. Pas de preuve de rendement futur."]}
 
 def synthetic_data(universe,start,end):
@@ -297,10 +293,11 @@ def main():
     parser.add_argument("--start",type=date.fromisoformat,default=date(2021,1,1))
     parser.add_argument("--end",type=date.fromisoformat,default=date(2025,12,31))
     parser.add_argument("--allow-partial",action="store_true",help="Diagnostic Yahoo uniquement : exclusions explicites, minimum 70 % et deux régions si demandées.")
+    parser.add_argument("--universe",choices=["base","expanded"],default="expanded",help="Univers historique initial ou liste élargie.")
     parser.add_argument("--scores",type=Path,help="Archives point-in-time fondamentaux/consensus JSON")
     parser.add_argument("--output",type=Path,default=Path("backtest_result.json"))
     args=parser.parse_args()
-    universe=config.WATCHLIST
+    universe=config.BASE_WATCHLIST if args.universe=='base' else config.WATCHLIST
     requested=list(universe);excluded={}
     if args.allow_partial and not args.yahoo:parser.error("--allow-partial exige --yahoo")
     if args.demo:hist=synthetic_data(universe,args.start,args.end)

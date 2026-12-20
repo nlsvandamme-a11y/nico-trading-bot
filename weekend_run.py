@@ -98,14 +98,16 @@ def entry_policy(ranked,macro):
 
 def build_portfolio(ranked):
     # La sélection est une liste de candidats, non une obligation d'investir.
-    picks = [r for r in ranked if r["score"] is not None and r["score"] >= config.MIN_SCORE and r["trend_ok"]][:config.MAX_POSITIONS]
+    picks = [r for r in ranked if r["score"] is not None and r["score"] >= config.MIN_SCORE and r["trend_ok"]
+             and r["f"].get("target") and r["f"]["target"]["upside"] > config.MIN_TECH_UPSIDE]
+    # Ne pas tronquer avant le contrôle des titres déjà détenus ou trop chers.
     lines = []
     for p in picks:
         price, atr = p["f"]["price_eur"], p["f"]["atr_eur"]
         distance = config.STOP_ATR_MULT*atr
         if not 0 < distance < price: continue
         qty = min(int(config.MAX_LINE_EUR//price), int(config.MAX_RISK_EUR//distance))
-        if qty > 0:
+        if qty >= config.MIN_ORDER_QTY:
             lines.append({**p,"alloc":qty*price,"qty":qty,"stop":price-distance})
     return lines
 

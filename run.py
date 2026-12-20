@@ -37,7 +37,7 @@ def weekly(demo=False,today=None):
     eligible,cap=wr.entry_policy(ranked,macro)
     picks=wr.build_portfolio(eligible)
     if not state["trades"]: cap=min(cap,config.FIRST_ENTRY_MAX)
-    orders=pf.plan_orders(state,picks,prices,ranked,entry_limit=cap)
+    orders=pf.plan_orders(state,picks,prices,ranked,entry_limit=cap,day=cutoff)
     plan={"cutoff":cutoff.isoformat(),"demo":demo,"macro":macro,"entry_limit":cap,"ranked":ranked,"orders":orders,"pending":orders.copy()}
     # Un stop fixé samedi ne s'applique qu'aux séances suivantes.
     pf.trail_stops(state,{r["ticker"]:r["f"]["atr_eur"] for r in ranked},prices)
@@ -58,7 +58,7 @@ def get_session(ticker,session,demo,cutoff):
     if not raw or previous is None or closing is None: return None
     # Faute de cotations FX intraday, taux de la veille pour l'ouverture et le stop,
     # dernier taux journalier pour la valorisation. Approximation documentée.
-    return {"open":raw["open"]*previous,"low":raw["low"]*previous,"close":raw["close"]*closing}
+    return {"open":raw["open"]*previous,"low":raw["low"]*previous,"high":raw["high"]*previous,"close":raw["close"]*closing,"fx":previous}
 
 def daily(demo=False,today=None,quotes=None):
     today=today or (wr.DEMO_FRIDAY+timedelta(days=3) if demo else datetime.now(timezone.utc).date())
@@ -86,16 +86,10 @@ def daily(demo=False,today=None,quotes=None):
     # ne jamais inventer un prix ni simuler un achat à une ouverture passée.
     if today.weekday()==0:
         candidates=[o for o in plan["pending"] if o["ticker"] not in stopped and o["ticker"] in opens]
-        pf.execute(state,candidates,opens,tag)
+        pf.execute(state,candidates,opens,tag,fx_rates={t:q.get("fx") for t,q in qs.items() if q.get("fx") is not None})
     plan["pending"]=[]
-    # Un stop touché plus tard ne finance pas rétroactivement les entrées de l'ouverture.
-    stop_orders=[];fills={}
-    for t,pos in state["positions"].items():
-        q=qs.get(t)
-        if q and q["low"]<=pos["stop"]:
-            stop_orders.append({"side":"SELL","ticker":t,"qty":pos["qty"],"why":"stop-loss en séance"})
-            fills[t]=min(q["open"],pos["stop"])
-    pf.execute(state,stop_orders,fills,tag)
+    # Les sorties intraday ne servent pas à financer rétroactivement les achats.
+    pf.session_exits(state,qs,tag)
     closes={t:q["close"] for t,q in qs.items()}
     # Ne pas inscrire une valorisation complète si des cours de positions manquent.
     if all(t in closes for t in state["positions"]):

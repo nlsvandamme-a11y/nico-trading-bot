@@ -1,9 +1,15 @@
 """Paramètres du simulateur (hypothèses à valider par backtest)."""
 CAPITAL = 20_000.0
-MAX_POSITIONS = 8
+MAX_POSITIONS = 20
+MAX_BONUS_POSITIONS = 5
+MIN_TECH_UPSIDE = 0.20
+TAKE_PROFIT = 0.20
+QUARTER_DAYS = 91
+QUARTER_TARGET = (1.20 ** 0.25) - 1
+MIN_ORDER_QTY = 2
 MAX_NEW_PER_WEEK = 2
 FIRST_ENTRY_MAX = 1
-MAX_LINE_EUR = 2500.0
+MAX_LINE_EUR = 1000.0
 MAX_WEIGHT = MAX_LINE_EUR / CAPITAL
 MIN_CASH = 0.05
 STOP_ATR_MULT = 2.0
@@ -18,11 +24,19 @@ WEIGHTS = {"technical": 0.35, "fundamental": 0.35, "consensus": 0.15, "momentum"
 # Les ETF n'ont pas de bilan ni de consensus de société. Score provisoire distinct.
 ETF_WEIGHTS = {"technical": 0.70, "momentum": 0.30}
 ETF_TICKERS = {"IWDA.AS", "VWCE.DE", "CSPX.AS", "EUNL.DE"}
-WATCHLIST = [
+BASE_WATCHLIST = [
     "AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "JNJ", "V", "COST",
     "ASML.AS", "MC.PA", "OR.PA", "SAP.DE", "SU.PA", "AIR.PA", "ABI.BR", "UCB.BR",
     *sorted(ETF_TICKERS),
 ]
+# Watchlist élargie, mêmes devises et titres ordinaires liquides. ISIN dans instruments.json.
+# EUNL et IWDA sont deux cotations de la même part : une seule ligne autorisée.
+WATCHLIST = BASE_WATCHLIST + [
+    "TTE.PA","SAN.PA","BNP.PA","CS.PA","DG.PA","BN.PA","AI.PA","ENGI.PA",
+    "SAF.PA","SGO.PA","ORA.PA","EL.PA",
+    "JPM","MA","KO","PEP","PFE","CSCO","C","CME","CL","PNC",
+]
+SAME_SHARE_CLASS = {"EUNL.DE":"IWDA.AS"}
 # Proxies d'indices à vérifier auprès du fournisseur (même devise que les titres).
 BENCHMARK_US = "SPY"
 BENCHMARK_EU = "EXSA.DE"

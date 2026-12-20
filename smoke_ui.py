@@ -3,6 +3,7 @@ import functools
 import http.server
 import json
 import threading
+import shutil
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import run, macro
@@ -15,6 +16,9 @@ def main():
     row=next(r for r in report["ranking"] if r["ticker"]=="GOOGL")
     order={"side":"BUY","ticker":"GOOGL","qty":5,"why":"ORDRE DE TEST SYNTHÉTIQUE",
            "reference_price":row["price"],"stop":row["price"]*.95,"risk_distance":row["price"]*.05}
+    target={"target_local":row["analysis"]["price_local"]*1.3,"upside":.3,"method":"résistance fictive"}
+    row["analysis"]["target"]=target
+    order.update(target_local=target["target_local"],target_upside=.3,target_method=target["method"])
     report["decisions"]=[order];report["orders"]=[order]
     report["macro"]=macro.context(DAY,fixture)
     report["entry_limit"]=1
@@ -23,7 +27,7 @@ def main():
     threading.Thread(target=server.serve_forever,daemon=True).start()
     try:
         with sync_playwright() as p:
-            browser=p.chromium.launch(channel="chrome",headless=True,args=["--no-sandbox"])
+            browser=p.chromium.launch(headless=True,args=["--no-sandbox"],**({"executable_path":shutil.which("chromium")} if shutil.which("chromium") else {"channel":"chrome"}))
             page=browser.new_page(viewport={"width":390,"height":844},color_scheme="dark",
                                   is_mobile=True,has_touch=True,device_scale_factor=1,service_workers="block")
             errors=[]
@@ -38,7 +42,8 @@ def main():
             page.get_by_role("heading",name="Alphabet Inc.",exact=False).wait_for()
             assert page.get_by_text("ISIN · US02079K3059").is_visible()
             assert page.locator("svg.detail-chart").is_visible()
-            assert page.locator(".reason").count()==8
+            assert page.locator(".reason").count()==9
+            assert page.locator("svg .target-line").is_visible()
             assert not page.evaluate("document.documentElement.scrollWidth>innerWidth")
             page.screenshot(path="mobile_demo.png",full_page=True)
             page.get_by_role("button",name="Retour",exact=False).click()

@@ -27,7 +27,7 @@ class ContextTests(unittest.TestCase):
         rows=[{**pick(str(i),100,1),"regime":"favorable"} for i in range(5)]
         prices={p["ticker"]:100 for p in rows}
         self.assertEqual(len(pf.plan_orders(state,rows,prices,entry_limit=2)),1)
-        pf.execute(state,[order("0",1)],prices)
+        pf.execute(state,[order("0",2)],prices)
         self.assertEqual(len(pf.plan_orders(state,rows,prices,entry_limit=2)),2)
         self.assertEqual(len(pf.plan_orders(state,rows,prices,entry_limit=1)),1)
         self.assertEqual(len(pf.plan_orders(state,rows,prices,entry_limit=0)),0)
@@ -39,7 +39,7 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(wr.entry_policy(rows,{"status":"non renseigné"}),([rows[0]],1))
         self.assertEqual(wr.entry_policy(rows,{"status":"favorable"}),([rows[0]],2))
     def test_sale_allowed_without_entry(self):
-        state=pf.new_state();pf.execute(state,[order("A",1)],{"A":100})
+        state=pf.new_state();pf.execute(state,[order("A",2)],{"A":100})
         orders=pf.plan_orders(state,[],{"A":90},entry_limit=0)
         self.assertEqual(orders[0]["side"],"SELL")
 

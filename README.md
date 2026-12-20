@@ -3,18 +3,40 @@
 **Aucun ordre réel, aucun accès courtier.** Portefeuille expérimental de 20 000 €.
 Objectif de travail : +20 % par an, ni rendement anticipé ni garanti.
 
-## Règles V3 expérimentales
+## Règles V4 expérimentales
 
 - Europe + États-Unis, actions et ETF.
 - Bougies hebdomadaires terminées : OHLCV, MM20/MM40, RSI14, MACD, ATR14.
 - Actions : technique 35 %, fondamentaux 35 %, consensus 15 %, momentum relatif 15 %.
   Score indisponible si composante requise absente. Achats à partir de 80/100
-  et tendance haussière confirmée. Sortie sous 55 ou sous MM40, ou au stop.
+  et tendance haussière confirmée. Avant prise de bénéfices : sortie sous 55
+  ou sous MM40, ou au stop.
 - ETF : note provisoire spécifique (70 % technique / 30 % momentum), à compléter
   avec frais, liquidité et suivi d'indice. Proxies d'indices à valider.
-- 8 lignes maximum, 2 500 € par ligne maximum, risque initial estimé de 100 €
+- 20 lignes maximum, 1 000 € par ligne maximum (frais inclus), risque initial estimé de 100 €
   et risque cumulé prévu de 400 €, 5 % de liquidités minimum. Coupe-circuit à
   -10 % depuis un sommet. Ces paramètres sont des hypothèses de test.
+- Potentiel graphique strictement supérieur à 20 % : objectif basé sur la
+  première résistance significative (sommets confirmés des 104 dernières
+  semaines) ou projection de la hauteur d'une consolidation de 20 semaines
+  après cassure, plafonnée par une résistance. Sans objectif mesurable, pas
+  d'achat. Le filtre est à nouveau vérifié au prix d'ouverture. Une projection
+  ne constitue ni une probabilité ni une échéance garantie.
+- Vente partielle unique de la moitié des titres (arrondie à l'entier inférieur)
+  au premier seuil atteint : objectif chartiste ou +20 % net des frais simulés
+  en EUR, hors impôts. Deux titres minimum à l'entrée. Le reste est conservé
+  avec un stop relevé au seuil de rentabilité frais inclus si possible, puis
+  un stop suiveur hebdomadaire de 2 ATR qui ne baisse jamais. Avant la vente
+  partielle, les sorties de tendance/score restent actives.
+- Après au moins 91 jours d'historique, si le rendement glissant du trimestre
+  atteint au moins 4,66 % (équivalent géométrique de +20 %/an), une ligne
+  supplémentaire peut être ouverte pour chaque 1 000 € de bénéfices admissibles
+  (minimum entre bénéfices nets réalisés cumulés et gain global du portefeuille).
+  Maximum 5 lignes bonus, hypothèse prudente de test ; elles ne sont jamais
+  obligatoires. Si le seuil n'est plus atteint, pas de nouveaux achats au-delà
+  de la limite ; aucune liquidation mécanique des lignes existantes.
+- Univers de 42 cotations (41 classes de titres distinctes) ; interdiction de
+  doubler l'exposition sur la même classe d'ETF.
 - Frais simulés : 0,1 % par ordre. Quantité réduite à l'ouverture si nécessaire.
   Gaps, change et liquidité peuvent entraîner une perte supérieure au stop.
 
@@ -24,8 +46,11 @@ Samedi 07:00 UTC : le moteur fige le plan à partir des bougies terminées.
 Lundi après la clôture : il simule les ordres du plan au prix d'ouverture
 disponible, sans réévaluer les scores. En l'absence de cotation, pas
 d'exécution fictive ; les ordres du lundi ne sont pas reportés automatiquement.
-Du lundi au vendredi 22:30 UTC : simulation des stops avec plus bas journalier
-et ouverture (gap) et valorisation. Il ne s'agit **pas de surveillance intraday**.
+Du lundi au vendredi 22:30 UTC : simulation des stops et des objectifs
+avec hauts/bas journaliers et ouverture (gap) et valorisation. Si stop et
+objectif sont touchés dans une même séance sans ordre chronologique connu,
+le stop est prioritaire. Après prise partielle en séance, le nouveau stop
+s’applique à la séance suivante. Il ne s'agit **pas de surveillance intraday**.
 Le plan est sauvegardé dans plan.json. Les ordres et les valorisations sont
 dans portfolio.json ; les rapports du site sont dans site/data/latest.json.
 
@@ -95,7 +120,7 @@ moyenne, performances annuelles et comparatifs indiciels EUR.
 Il utilise, sur les actions et ETF, technique 70 % et momentum relatif 30 %
 pour tester les seules données historiques disponibles. Il ne réutilise jamais les
 fondamentaux ou objectifs de cours d'aujourd'hui dans le passé.
-Pour tester les pondérations V3 actions 35/35/15/15, il faut ajouter
+Pour tester les pondérations V4 actions 35/35/15/15, il faut ajouter
 `--scores archives.json`, avec des notes datées telles qu'elles étaient
 effectivement connaissables à cette date, par exemple (format fictif) :
 
@@ -109,6 +134,7 @@ L'option `--csv dossier` accepte aussi des fichiers CSV issus d'une source
 autorisée, nommés par symbole (ex. AAPL.csv, EURUSD=X.csv), avec colonnes
 Date, Open, High, Low, Close, Volume et des prix ajustés cohérents.
 
+Le diagnostic PR compare les univers initial et élargi avec --universe base/expanded.
 Le test 2021–2025 est fixé avant examen des résultats : pas de réglage a
 posteriori. L'univers actuel génère un biais de survivance. Les unités ajustées
 ne sont pas des prix effectivement exécutables et les frais/spreads/dividendes,
@@ -119,7 +145,9 @@ aucun argent et ne met pas à jour le portefeuille ni le site.
 
 ### Fiches des titres et décisions
 Les onglets Lundi et Titres ouvrent une fiche (nom, ISIN, activité, source,
-score, motif enregistré et critères techniques chiffrés à la date du plan).
+score, motif enregistré, objectif graphique et critères techniques chiffrés à la date du plan).
+Le journal distingue ventes partielles et ventes totales. Le portefeuille
+affiche les lignes restantes, le stop et la capacité trimestrielle.
 Les ordres hebdomadaires restent visibles après la simulation du lundi.
 Le graphique est en bougies hebdomadaires indexées base 100 avec MM20/MM40.
 Il ne publie par défaut **aucune série historique réelle** : les droits

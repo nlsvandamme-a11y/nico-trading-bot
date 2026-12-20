@@ -38,8 +38,9 @@ def session_prices(hist, session):
     rows = hist.loc[pd.DatetimeIndex(hist.index).date == session]
     if len(rows) != 1: return None
     row = rows.iloc[0]
-    if not all(np.isfinite(row[k]) and row[k] > 0 for k in ("Open","Close","Low")): return None
-    return dict(open=float(row.Open), close=float(row.Close), low=float(row.Low))
+    if not all(np.isfinite(row[k]) and row[k] > 0 for k in ("Open","Close","Low","High")): return None
+    if row.Low>min(row.Open,row.Close) or row.High<max(row.Open,row.Close):return None
+    return dict(open=float(row.Open), close=float(row.Close), low=float(row.Low), high=float(row.High))
 
 def fx_rate(currency, as_of, demo=False):
     """EUR par unité de devise. Dernier fixing journalier disponible avant/as-of.
