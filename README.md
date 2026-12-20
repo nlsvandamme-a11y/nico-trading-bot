@@ -276,3 +276,10 @@ La note technique expérimentale valorise cette reconquête et l'amélioration
 du MACD (pondérations 40/20/15/15/10). Le filtre d'objectif graphique
 strictement supérieur à 20 %, les contrôles de risque et les sorties
 sont conservés. Le scénario n'est jamais utilisé dans le scanner live.
+
+## Recherche encadrée (assouplir les filtres sans se tromper soi-même)
+
+`research.py` teste neuf variantes fixées à l'avance (score d'entrée, objectif graphique minimal),
+calibrage 2021-2023 puis validation 2024-2025. Le choix se fait sur le calibrage seul ; la validation
+n'est lue qu'ensuite. Lancement : Actions → « Recherche NICO » → Run workflow. Les agrégats sont publiés sur
+la branche `research-results`. Rien ne modifie le moteur réel : un réglage n'est changé qu'à la main, après lecture.

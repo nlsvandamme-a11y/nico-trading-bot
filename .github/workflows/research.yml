@@ -1,0 +1,46 @@
+name: Recherche NICO (backtest, lancement manuel)
+
+# Ne touche ni au portefeuille, ni au plan, ni au site. Publie uniquement des agrégats
+# (aucun cours) sur la branche research-results.
+on:
+  workflow_dispatch:
+    inputs:
+      universe:
+        description: "Univers testé"
+        type: choice
+        options: [indices, expanded, base]
+        default: indices
+
+concurrency:
+  group: nico-research
+  cancel-in-progress: false
+
+jobs:
+  research:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m unittest test_research test_backtest
+      - name: Lancer la recherche (protocole fixé dans research.py)
+        run: python research.py --yahoo --universe "${{ github.event.inputs.universe }}" --allow-partial
+      - name: Résumé lisible
+        run: cat research_summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Publier les agrégats sur la branche research-results
+        run: |
+          git config user.name "nico-bot"
+          git config user.email "nico-bot@users.noreply.github.com"
+          mkdir -p /tmp/out && cp research_result.json research_summary.md /tmp/out/
+          git switch --orphan research-results
+          cp /tmp/out/research_result.json /tmp/out/research_summary.md .
+          git add research_result.json research_summary.md
+          git commit -m "Recherche NICO $(date -u +%F-%H%M)"
+          git push -f origin research-results
