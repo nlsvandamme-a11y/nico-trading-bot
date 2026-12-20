@@ -137,6 +137,35 @@ def chart_target(weekly,base_lengths=(20,)):
                 method="Cassure de consolidation (projection de hauteur)" if n==20 else f"Cassure de consolidation {n} semaines (projection de hauteur)"
                 projected.append({"method":method,"target_local":target,"upside":target/last-1,
                                   "resistance":top,"support":bottom,"horizon":"4–24 semaines, hypothèse"})
+    if len(base_lengths)>1:
+        # Extensions uniquement sur un mouvement confirmé et un repli identifiable.
+        pivh=[i for i in range(2,len(h)-3) if h[i]>=max(h[i-2:i]) and h[i]>=max(h[i+1:i+3])]
+        pivl=[i for i in range(2,len(l)-3) if l[i]<=min(l[i-2:i]) and l[i]<=min(l[i+1:i+3])]
+        for b in reversed(pivh):
+            aa=[i for i in pivl if b-26<=i<b]
+            cc=[i for i in pivl if b<i<len(h)-1]
+            if not aa or not cc:continue
+            a,ci=aa[-1],cc[-1]
+            impulse=h[b]-l[a]
+            if impulse<=0 or not .236<=(h[b]-l[ci])/impulse<=.786 or last<=h[b]:continue
+            target=float(l[ci]+1.618*impulse)
+            if overhead is not None:target=min(target,overhead)
+            if target>last:
+                projected.append(dict(method="Extension Fibonacci 161,8 %",target_local=target,upside=target/last-1,resistance=float(h[b]),support=float(l[ci]),horizon="4–24 semaines, hypothèse"))
+            break
+        # Canal parallèle estimé sur 26 semaines, avec tendance et contacts.
+        x=np.arange(26); y=c[-27:-1]
+        slope,intercept=np.polyfit(x,y,1)
+        residual=y-(intercept+slope*x)
+        upper=float(np.max(residual));lower=float(np.min(residual))
+        width=upper-lower
+        if slope>0 and width>0 and np.corrcoef(x,y)[0,1]>.7:
+            hits=np.flatnonzero(residual>=upper-.15*width)
+            if len(hits)>=2 and hits[-1]-hits[0]>=3:
+                target=float(intercept+slope*30+upper)
+                if overhead is not None:target=min(target,overhead)
+                if target>last:
+                    projected.append(dict(method="Canal haussier, projection 4 semaines",target_local=target,upside=target/last-1,resistance=target,support=float(intercept+slope*26+lower),horizon="4 semaines, hypothèse"))
     if projected:return min(projected,key=lambda r:r["target_local"])
     if overhead is not None:
         return {"method":"Retour vers la prochaine résistance historique",
