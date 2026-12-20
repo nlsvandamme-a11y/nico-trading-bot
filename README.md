@@ -3,9 +3,9 @@
 **Aucun ordre réel, aucun accès courtier.** Portefeuille expérimental de 20 000 €.
 Objectif de travail : +20 % par an, ni rendement anticipé ni garanti.
 
-## Règles V4 expérimentales
+## Règles V5 expérimentales
 
-- Europe + États-Unis, actions et ETF.
+- S&P 500, Nasdaq-100, CAC 40 uniquement, actions et trois ETF de ces indices.
 - Bougies hebdomadaires terminées : OHLCV, MM20/MM40, RSI14, MACD, ATR14.
 - Actions : technique 35 %, fondamentaux 35 %, consensus 15 %, momentum relatif 15 %.
   Score indisponible si composante requise absente. Achats à partir de 80/100
@@ -35,8 +35,30 @@ Objectif de travail : +20 % par an, ni rendement anticipé ni garanti.
   Maximum 5 lignes bonus, hypothèse prudente de test ; elles ne sont jamais
   obligatoires. Si le seuil n'est plus atteint, pas de nouveaux achats au-delà
   de la limite ; aucune liquidation mécanique des lignes existantes.
-- Univers de 42 cotations (41 classes de titres distinctes) ; interdiction de
-  doubler l'exposition sur la même classe d'ETF.
+- 503 cotations S&P 500, 101 Nasdaq-100, 40 CAC 40 ; 86 doubles appartenances :
+  558 cotations actions uniques (555 émetteurs) et 3 ETF (561 instruments en tout).
+  Un ticker n'est analysé qu'une fois ; une seule ligne par émetteur identifié
+  (CIK identique pour Alphabet, Fox et News Corp). Les positions déjà détenues
+  hors du nouvel univers continuent d'être suivies, mais ne sont pas rachetées.
+- Instantané de composition du 18/12/2026, consulté le 20/12/2026 :
+  listes S&P 500 et Nasdaq-100 sur Wikipedia (source secondaire, respect de
+  l'attribution CC BY-SA 4.0, liste Nasdaq datée du 22/10), CAC 40 vérifié auprès
+  d'Euronext au 18/12 ; changements annoncés de S&P DJI et Nasdaq appliqués à
+  leur date d'effet du 21/12. Sources, noms, secteurs, ISIN connus dans
+  site/data/universe.json. Les ISIN non vérifiés ne sont pas inventés.
+  L'instantané est à réviser régulièrement (aucune actualisation automatique
+  des compositions à ce stade) ; au-delà de 45 jours, blocage des nouveaux
+  achats. La couverture technique doit dépasser ou égaler 85 % de chaque
+  indice, et les 3 références être disponibles, sinon aucun nouvel achat.
+- Téléchargement OHLCV par lots de 40, quatre threads ; analyse de chaque
+  cotation disponible, fondamentaux/consensus uniquement pour les candidats
+  pouvant atteindre le score requis et les positions ouvertes. Pas de score
+  complet inventé pour les autres. Pour une double appartenance, Nasdaq-100
+  est la référence prioritaire ; SPY, QQQ et ^FCHI comme références locales
+  (CAC prix hors dividendes). PSP5.PA, PUST.PA, CACC.PA sont les ETF suivis ;
+  proxies EUR SPY5.PA, CNDX.AS, ^FCHI. L'indice et la couverture sont affichés.
+  Les identités et descriptions détaillées restent disponibles pour les titres
+  déjà documentés ; pour les autres, secteur/activité et lien de source.
 - Frais simulés : 0,1 % par ordre. Quantité réduite à l'ouverture si nécessaire.
   Gaps, change et liquidité peuvent entraîner une perte supérieure au stop.
 
@@ -120,7 +142,7 @@ moyenne, performances annuelles et comparatifs indiciels EUR.
 Il utilise, sur les actions et ETF, technique 70 % et momentum relatif 30 %
 pour tester les seules données historiques disponibles. Il ne réutilise jamais les
 fondamentaux ou objectifs de cours d'aujourd'hui dans le passé.
-Pour tester les pondérations V4 actions 35/35/15/15, il faut ajouter
+Pour tester les pondérations V5 actions 35/35/15/15, il faut ajouter
 `--scores archives.json`, avec des notes datées telles qu'elles étaient
 effectivement connaissables à cette date, par exemple (format fictif) :
 
@@ -134,7 +156,7 @@ L'option `--csv dossier` accepte aussi des fichiers CSV issus d'une source
 autorisée, nommés par symbole (ex. AAPL.csv, EURUSD=X.csv), avec colonnes
 Date, Open, High, Low, Close, Volume et des prix ajustés cohérents.
 
-Le diagnostic PR compare les univers initial et élargi avec --universe base/expanded.
+Le diagnostic PR utilise --universe indices (liste V5 actuelle, jamais assimilée aux compositions historiques réelles). Les modes base/expanded reproduisent les anciens univers, avec les références V5. Les agrégats historiques utilisent une précomputation causale hebdomadaire et un téléchargement par lots.
 Le test 2021–2025 est fixé avant examen des résultats : pas de réglage a
 posteriori. L'univers actuel génère un biais de survivance. Les unités ajustées
 ne sont pas des prix effectivement exécutables et les frais/spreads/dividendes,
@@ -182,7 +204,7 @@ Tester les sources : `python macro.py`.
 
 
 ### Validation de l'application mobile
-Le job PR mobile_preview exécute smoke_ui.py sur Chromium, viewport 390 px,
+Le job PR scan_diagnostic vérifie la couverture de l'univers réel sans exécution ni publication. Le job PR mobile_preview exécute smoke_ui.py sur Chromium, viewport 390 px,
 avec un ordre et une macro synthétiques, clairement séparés du mode normal.
 Il ne publie ni données historiques réelles ni portefeuille opérationnel.
 Un test sur Safari/iPhone physique reste nécessaire.

@@ -84,11 +84,7 @@ jobs:
     if: github.event_name == 'pull_request' && github.head_ref == 'develop'
     needs: tests
     runs-on: ubuntu-latest
-    timeout-minutes: 8
-    strategy:
-      fail-fast: false
-      matrix:
-        universe: [base, expanded]
+    timeout-minutes: 25
     permissions:
       contents: read
     steps:
@@ -99,10 +95,10 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - name: Diagnostic historique technique + momentum 2021–2025
-        run: python backtest.py --yahoo --universe ${{ matrix.universe }} --allow-partial --start 2021-01-01 --end 2025-12-31 --output backtest_result.json
+        run: python backtest.py --yahoo --universe indices --allow-partial --start 2021-01-01 --end 2025-12-31 --output backtest_result.json
       - uses: actions/upload-artifact@v4
         with:
-          name: backtest-2021-2025-${{ matrix.universe }}-agregats
+          name: backtest-2021-2025-indices-agregats
           path: backtest_result.json
           retention-days: 7
 
@@ -149,3 +145,20 @@ jobs:
           name: apercu-mobile-fictif
           path: mobile_demo.png
           retention-days: 7
+
+  scan_diagnostic:
+    if: github.event_name == 'pull_request' && github.head_ref == 'develop'
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Couverture réelle des trois indices, sans exécution ni publication
+        run: python weekend_run.py --diagnostic

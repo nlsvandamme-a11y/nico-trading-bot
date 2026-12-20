@@ -5,7 +5,7 @@ from functools import lru_cache
 import numpy as np
 import pandas as pd
 
-@lru_cache(maxsize=256)
+@lru_cache(maxsize=1024)
 def fetch_history(ticker):
     import yfinance as yf
     try:
@@ -14,7 +14,7 @@ def fetch_history(ticker):
     except Exception:
         return None
 
-@lru_cache(maxsize=256)
+@lru_cache(maxsize=1024)
 def fetch_info(ticker):
     import yfinance as yf
     try:
@@ -55,3 +55,44 @@ def fx_rate(currency, as_of, demo=False):
     if rows.empty or (as_of - rows.index[-1].date()).days > 4: return None
     val = float(rows.Close.iloc[-1])
     return 1 / val if np.isfinite(val) and val > 0 else None
+
+def fetch_histories(tickers, *, start=None, end=None, batch_size=40):
+    """Téléchargement par lots limités. Aucun remplissage des séances manquantes.
+    Une panne de lot est remontée comme donnée manquante, pas comme faux prix.
+    """
+    import yfinance as yf
+    result={}
+    tickers=sorted(set(tickers))
+    for offset in range(0,len(tickers),batch_size):
+        batch=tickers[offset:offset+batch_size]
+        try:
+            kwargs={"start":start,"end":end} if start is not None else {"period":"2y"}
+            frame=yf.download(batch,**kwargs,interval="1d",auto_adjust=True,
+                         group_by="ticker",threads=4,progress=False,timeout=12)
+            if frame is None or frame.empty:continue
+            for t in batch:
+                f=frame[t] if isinstance(frame.columns,pd.MultiIndex) and t in frame.columns.get_level_values(0) else frame if not isinstance(frame.columns,pd.MultiIndex) and len(batch)==1 else None
+                if f is None:continue
+                cols=["Open","High","Low","Close","Volume"]
+                if not set(cols)<=set(f.columns):continue
+                f=f[cols].copy()
+                missing=f[cols[:4]].isna().all(axis=1)&(f.Volume.isna()|f.Volume.eq(0))
+                f=f.loc[~missing]
+                if not f.empty:result[t]=f
+        except Exception as exc:
+            print(f"Lot {offset//batch_size+1} : {type(exc).__name__}",flush=True)
+    return result
+
+def valid_history(hist):
+    """Refuse les OHLC invalides, y compris les bougies partielles."""
+    if hist is None or hist.empty:return False
+    try:
+        cols=["Open","High","Low","Close","Volume"]
+        f=hist[cols].dropna(how="all")
+        p=f[cols[:4]]
+        return (not f.empty and not f.index.has_duplicates and np.isfinite(f).all().all()
+                and (p>0).all().all() and (f.Volume>=0).all()
+                and (p.Low<=p[["Open","Close"]].min(axis=1)*(1+1e-8)).all()
+                and (p.High>=p[["Open","Close"]].max(axis=1)*(1-1e-8)).all())
+    except (KeyError,TypeError,ValueError):
+        return False

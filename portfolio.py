@@ -84,8 +84,8 @@ def plan_orders(state,picks,prices,ranked=None,entry_limit=None,day=None):
         r=lookup.get(t)
         if px<=pos["stop"]:
             why="stop-loss"
-        elif not pos.get("half_taken") and r and r.get("score") is not None and (r["score"]<config.EXIT_SCORE or r["f"]["price"]<r["f"]["sma40"]):
-            why=" et ".join(x for x,ok in (("score inférieur à "+str(config.EXIT_SCORE),r["score"]<config.EXIT_SCORE),("cours sous la MM40",r["f"]["price"]<r["f"]["sma40"])) if ok)
+        elif not pos.get("half_taken") and r and ((r.get("score") is not None and r["score"]<config.EXIT_SCORE) or r["f"]["price"]<r["f"]["sma40"]):
+            why=" et ".join(x for x,ok in (("score inférieur à "+str(config.EXIT_SCORE),r.get("score") is not None and r["score"]<config.EXIT_SCORE),("cours sous la MM40",r["f"]["price"]<r["f"]["sma40"])) if ok)
         else: continue
         orders.append({"side":"SELL","ticker":t,"qty":pos["qty"],"why":why})
     if any(not valid_price(prices.get(t)) for t in state["positions"]): return orders

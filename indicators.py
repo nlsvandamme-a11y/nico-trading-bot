@@ -122,3 +122,34 @@ def chart_target(weekly):
                 "target_local":overhead,"upside":overhead/last-1,
                 "resistance":overhead,"support":None,"horizon":"4–24 semaines, hypothèse"}
     return None
+
+def prepare_weekly(df, end):
+    """Séries causales calculées une seule fois pour le rejeu historique.
+    Aucune moyenne centrée, aucune information après la date du signal.
+    """
+    w=weekly_bars(df,end)
+    if w is None or w.empty:return None
+    c=w.Close
+    tab=pd.DataFrame({"price":c,"sma20":sma(c,20),"sma40":sma(c,40),
+                      "rsi":rsi(c),"macd_hist":macd_hist(c),"atr":atr(w),
+                      "perf_3m":c/c.shift(13)-1,"perf_6m":c/c.shift(26)-1,
+                      "perf_12m":c/c.shift(52)-1,"high20":w.High.shift(1).rolling(20).max(),
+                      "volume_ratio":w.Volume/w.Volume.shift(1).rolling(20).mean()},index=w.index)
+    vol=w.Volume.shift(1).rolling(20).mean()
+    tab.loc[vol==0,"volume_ratio"]=0
+    tab["complete"]=w.index.to_series().diff().eq(pd.Timedelta(days=7)).rolling(52).sum().eq(52)
+    return w,tab
+
+def prepared_at(prepared,cutoff):
+    if prepared is None:return None
+    w,table=prepared;stamp=pd.Timestamp(cutoff)
+    if stamp not in table.index:return None
+    row=table.loc[stamp]
+    if not row["complete"]:return None
+    f={k:float(v) for k,v in row.items() if k!="complete"}
+    if f["price"]<=0 or not all(math.isfinite(v) for v in f.values()):return None
+    # Une projection n'est utile au rejeu d'entrée que si la tendance obligatoire
+    # est déjà validée. Les sorties et le score n'utilisent pas la projection.
+    trend=f["price"]>f["sma20"]>f["sma40"] and 50<=f["rsi"]<=70 and f["macd_hist"]>0
+    f["target"]=chart_target(w.loc[:stamp]) if trend else None
+    return f

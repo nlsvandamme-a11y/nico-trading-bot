@@ -53,6 +53,8 @@ def main():
             page.get_by_role("button",name="Retour",exact=False).click()
             page.get_by_role("heading",name="Ordres de lundi").wait_for()
             page.get_by_role("tab",name="Titres").click()
+            page.get_by_role("combobox",name="Indice").select_option("Nasdaq-100")
+            page.get_by_role("searchbox",name="Rechercher un titre").fill("GOOGL")
             page.get_by_role("button",name="Ouvrir la fiche Alphabet",exact=False).click()
             page.get_by_role("heading",name="Alphabet Inc.",exact=False).wait_for()
             page.get_by_role("tab",name="Règles").click()

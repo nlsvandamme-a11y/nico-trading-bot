@@ -162,6 +162,12 @@ button.slip .meta,button.rk .meta {display:block;}
 .macro-indicator {padding:10px 0;border-top:1px solid var(--line);font-size:14px}
 .macro-indicator b,.macro-indicator small {display:block}
 .macro-indicator small {color:var(--muted);font-size:12px;margin:3px 0}
+.scan-filters {display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.scan-filters input,.scan-filters select {width:100%;min-width:0;background:var(--surface);color:inherit;border:1px solid var(--line);border-radius:8px;padding:12px;font:inherit}
+.scan-filters input {grid-column:1/-1}
+.scan-page {display:flex;gap:10px;justify-content:center;align-items:center;margin:15px 0}
+.scan-page button {font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px}
+.scan-page button:disabled {opacity:.4}
 </style>
 </head>
 <body>
@@ -191,6 +197,7 @@ button.slip .meta,button.rk .meta {display:block;}
   var detailTicker = null;
   var detailReturn = "lundi";
   var tab = "lundi";
+  var scanIndex="Tous",scanQuery="",scanKind="Tous",scanPage=0;
 
   // Construit des noeuds DOM sans jamais interpreter de HTML venant des donnees.
   function h(tag, attrs) {
@@ -243,6 +250,12 @@ button.slip .meta,button.rk .meta {display:block;}
       }
       if(m.manual)macroCard.appendChild(h("p",{class:"detail-sub"},"Note manuelle : "+m.manual.summary));
       s.appendChild(macroCard);
+    }
+    if(DATA.scan){
+      var sc=DATA.scan;
+      s.appendChild(h("div",{class:"card detail-card"},h("h3",null,"Couverture de l’analyse"),h("p",null,sc.scanned+" / "+sc.requested+" instruments avec données techniques"),
+        h("p",{class:"detail-sub"},sc.entry_data_ok?"Couverture suffisante pour examiner les achats.":"Nouveaux achats bloqués : couverture insuffisante ou composition périmée."),
+        h("p",{class:"detail-sub"},sc.technical_candidates+" préfiltrés · "+sc.full_scored+" scores complets · "+sc.stock_count+" actions distinctes + "+sc.etf_count+" ETF")));
     }
     var decisions = DATA.decisions || DATA.orders;
     if (!decisions.length) {
@@ -354,23 +367,61 @@ button.slip .meta,button.rk .meta {display:block;}
   }
 
   function viewTitres() {
-    var s = h("section");
-    s.appendChild(h("h2", null, "Classement des titres"));
-    s.appendChild(h("p", { class: "lead" }, "Score hebdomadaire sur 100 : technique, fondamental, consensus et momentum. Données manquantes : n/d."));
-    var held = {};
-    DATA.orders.forEach(function (o) { if (o.side === "BUY") held[o.ticker] = true; });
-    DATA.portfolio.positions.forEach(function (x) { held[x.ticker] = true; });
-    DATA.ranking.forEach(function (r) {
-      var info=INSTRUMENTS[r.ticker]||{};
-      var card=h("button",{type:"button",class:"card rk"+(held[r.ticker]?" in":"") ,"aria-label":"Ouvrir la fiche "+(info.name||r.ticker)},
-        h("span",{class:"row"},h("span",{class:"tk"},r.ticker),h("span",{class:"score"},r.score==null?"n/d":String(Math.round(r.score))+" ›")),
-        h("span",{class:"ticker-name"},info.name||""),
-        h("span",{class:"meta"},r.analysis&&r.analysis.target?"Potentiel graphique "+pctf.format(r.analysis.target.upside)+" · "+(r.analysis.target.upside>0.20?"filtre validé":"écarté"):"Objectif graphique indisponible"),
-        h("span",{class:"bars"},bar("Technique",r.tech),bar("Fondamental",r.fund),bar("Consensus",r.cons),bar("Momentum",r.momentum)),
-        h("span",{class:"meta"},r.etf?"ETF · score technique/momentum provisoire":"Consensus : "+(r.consensus_source||"n/d")+(r.consensus_date?" · "+r.consensus_date:"")));
-      card.addEventListener("click",function(){openDetail(r.ticker,"titres");});
-      s.appendChild(card);
-    });
+    var s=h("section");
+    s.appendChild(h("h2",null,"Classement des titres"));
+    s.appendChild(h("p",{class:"lead"},"Analyse hebdomadaire des trois indices. Préfiltre graphique et technique, puis score complet pour les candidats et les positions détenues."));
+    if(DATA.scan){
+      var sc=DATA.scan,stats=h("div",{class:"card detail-card"},
+        h("h3",null,"Univers surveillé"),h("p",null,sc.stock_count+" actions distinctes · "+sc.etf_count+" ETF · "+sc.overlaps+" doubles appartenances"),
+        h("p",{class:"detail-sub"},"Composition : "+sc.composition_date+" · "+sc.scanned+" / "+sc.requested+" analysés"));
+      Object.keys(sc.counts).forEach(function(idx){
+        stats.appendChild(h("p",{class:"detail-sub"},idx+" · "+sc.counts[idx]+" cotations · "+Math.round(100*(sc.coverage[idx]||0))+" % disponibles · "+(sc.index_regimes[idx]||"n/d")));
+      });
+      if(sc.missing&&sc.missing.length)stats.appendChild(h("details",{class:"macro-details"},h("summary",null,"Données manquantes ("+sc.missing.length+")"),h("p",{class:"detail-sub"},sc.missing.join(", "))));
+      s.appendChild(stats);
+    }
+    var filter=h("select",{"aria-label":"Indice"}),kind=h("select",{"aria-label":"Type de titre"});
+    ["Tous","S&P 500","Nasdaq-100","CAC 40"].forEach(function(x){filter.appendChild(h("option",{value:x},x));});
+    ["Tous","Actions","ETF","Scores complets"].forEach(function(x){kind.appendChild(h("option",{value:x},x));});
+    filter.value=scanIndex;kind.value=scanKind;
+    var q=h("input",{type:"search",placeholder:"Rechercher un nom, ticker ou ISIN","aria-label":"Rechercher un titre",value:scanQuery});
+    s.appendChild(h("div",{class:"scan-filters"},q,filter,kind));
+    var results=h("div"),held={};
+    s.appendChild(results);
+    DATA.orders.forEach(function(o){if(o.side==="BUY")held[o.ticker]=true;});
+    DATA.portfolio.positions.forEach(function(x){held[x.ticker]=true;});
+    function fill(){
+      results.textContent="";
+      var query=scanQuery.trim().toLowerCase();
+      var all=DATA.ranking.filter(function(r){
+        var info=INSTRUMENTS[r.ticker]||{},idx=r.indices||info.indices||[];
+        return (scanIndex==="Tous"||idx.indexOf(scanIndex)>=0) &&
+          (scanKind==="Tous"||scanKind==="Actions"&&!r.etf||scanKind==="ETF"&&r.etf||scanKind==="Scores complets"&&number(r.score)) &&
+          (!query||[r.ticker,info.name,info.isin].join(" ").toLowerCase().indexOf(query)>=0);
+      });
+      var size=40,pages=Math.max(1,Math.ceil(all.length/size));scanPage=Math.min(scanPage,pages-1);
+      results.appendChild(h("p",{class:"detail-sub"},all.length+" résultat(s) · page "+(scanPage+1)+"/"+pages));
+      all.slice(scanPage*size,(scanPage+1)*size).forEach(function(r){
+        var info=INSTRUMENTS[r.ticker]||{},idx=r.indices||info.indices||[];
+        var card=h("button",{type:"button",class:"card rk"+(held[r.ticker]?" in":"") ,"aria-label":"Ouvrir la fiche "+(info.name||r.ticker)},
+          h("span",{class:"row"},h("span",{class:"tk"},r.ticker),h("span",{class:"score"},r.score==null?"n/d":String(Math.round(r.score))+" ›")),
+          h("span",{class:"ticker-name"},info.name||""),
+          h("span",{class:"meta"},idx.join(" · ")||"Hors univers actuel"),
+          h("span",{class:"meta"},r.analysis&&r.analysis.target?"Potentiel graphique "+pctf.format(r.analysis.target.upside)+" · "+(r.analysis.target.upside>0.20?"filtre validé":"écarté"):"Objectif graphique indisponible"),
+          h("span",{class:"bars"},bar("Technique",r.tech),bar("Fondamental",r.fund),bar("Consensus",r.cons),bar("Momentum",r.momentum)),
+          h("span",{class:"meta"},r.stage==="technique"?"Préfiltre technique uniquement":r.etf?"ETF · score technique/momentum provisoire":"Consensus : "+(r.consensus_source||"n/d")+(r.consensus_date?" · "+r.consensus_date:"")));
+        card.addEventListener("click",function(){openDetail(r.ticker,"titres");});results.appendChild(card);
+      });
+      var prev=h("button",{type:"button"},"‹ Précédent"),next=h("button",{type:"button"},"Suivant ›");
+      prev.disabled=scanPage===0;next.disabled=scanPage+1>=pages;
+      prev.addEventListener("click",function(){scanPage--;fill();});next.addEventListener("click",function(){scanPage++;fill();});
+      if(pages>1)results.appendChild(h("div",{class:"scan-page"},prev,next));
+      if(!all.length)results.appendChild(h("div",{class:"empty"},"Aucun titre correspondant."));
+    }
+    q.addEventListener("input",function(){scanQuery=q.value;scanPage=0;fill();});
+    filter.addEventListener("change",function(){scanIndex=filter.value;scanPage=0;fill();});
+    kind.addEventListener("change",function(){scanKind=kind.value;scanPage=0;fill();});
+    fill();
     return s;
   }
 
@@ -392,6 +443,7 @@ button.slip .meta,button.rk .meta {display:block;}
     var weights=r.weights;
     var ruleList=h("ul",{class:"rules-analysis"},
       h("li",null,"Analyse le samedi sur les bougies hebdomadaires terminées."),
+      h("li",null,"Univers prioritaire : S&P 500, Nasdaq-100, CAC 40 et un ETF par indice. Un seul titre par émetteur ; pas de nouveaux achats lorsque la couverture de chaque indice est inférieure à 85 % ou si la composition est trop ancienne."),
       h("li",null,"Départ en liquidités : au maximum 1 premier achat, puis 2 par semaine si contexte favorable. Aucun achat obligatoire."),
       h("li",null,"Filtre de marché : pas de nouvel achat si l’indice de référence est sous sa MM40 ou si les données manquent. Zone mixte : un seul achat maximum."),
       h("li",null,"Macro : données publiques BCE, Eurostat, BLS, BEA et Fed via FRED ; 8 indicateurs datés (inflation, chômage, taux, PIB). Filtre expérimental. Défavorable : aucun nouvel achat ; neutre ou incomplet : au maximum un."),
@@ -486,8 +538,8 @@ button.slip .meta,button.rk .meta {display:block;}
       h("p",{class:"detail-sub"},ticker+" · "+(info.market||"Place inconnue")+" · "+(info.currency||r.currency||"Devise n/d")),
       h("div",{class:"detail-meta"},h("span",{class:"detail-pill"},"ISIN · "+(info.isin||"Non vérifié")),
         h("span",{class:"detail-pill"},(r.etf||info.name&&/UCITS ETF/i.test(info.name))?"ETF":"Action"),h("span",{class:"detail-pill"},"Score "+(number(r.score)?Math.round(r.score)+"/100":"n/d"))),
-      h("p",null,info.description||"Description indisponible."));
-    if(info.source&&/^https:\/\//.test(info.source))head.appendChild(h("a",{href:info.source,target:"_blank",rel:"noopener noreferrer",class:"source-link"},"Source de l’identité / ISIN ↗"));
+      h("p",null,info.description||"Description indisponible."),h("p",{class:"detail-sub"},(r.indices||info.indices||[]).join(" · ")));
+    if(info.source&&/^https:\/\//.test(info.source))head.appendChild(h("a",{href:info.source,target:"_blank",rel:"noopener noreferrer",class:"source-link"},info.isin?"Source de l’identité / ISIN ↗":"Source de la composition / identité ↗"));
     s.appendChild(head);
     var status=o?((o.side==="BUY"?"ACHAT":"VENTE")+" fictif · "+o.qty+" titres"):"Aucun ordre prévu pour ce titre";
     var orderCard=h("div",{class:"card detail-card"},h("h3",null,"Décision du robot"),h("p",{class:o&&o.side==="BUY"?"up":o?"down":""},status),
@@ -583,8 +635,25 @@ button.slip .meta,button.rk .meta {display:block;}
   var demoMode=new URLSearchParams(location.search).get("demo")==="1";
   Promise.all([
     fetch(demoMode?"data/latest_demo.json":"data/latest.json",{cache:"no-cache"}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json();}),
-    fetch("data/instruments.json",{cache:"no-cache"}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json();}).catch(function(){return {};})
-  ]).then(function(res){DATA=res[0];INSTRUMENTS=res[1];renderHeader();readHash();}).catch(showError);
+    fetch("data/instruments.json",{cache:"no-cache"}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json();}).catch(function(){return {};}),
+    fetch("data/universe.json",{cache:"no-cache"}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json();}).catch(function(){return null;})
+  ]).then(function(res){
+    DATA=res[0];INSTRUMENTS=res[1];
+    if(res[2]){
+      var u=res[2],rows=u.rows.slice();
+      (u.changes||[]).forEach(function(change){
+        change.add.filter(function(a){return a.name;}).forEach(function(a){rows.push(Object.assign({},a,{indices:[change.index],source:change.source}));});
+      });
+      rows.forEach(function(r){
+        var idx=(r.indices||[])[0],old=INSTRUMENTS[r.ticker]||{};
+        var item={name:r.name,isin:r.isin,market:r.currency==="EUR"?"Cotation EUR":"Cotation USD",currency:r.currency,indices:r.indices,
+          description:r.kind==="etf"?"ETF suivant "+idx+".": "Secteur : "+(r.sector||"n/d")+" · activité : "+(r.industry||"n/d")+".",
+          source:r.source||u.sources["ETF "+r.ticker]||u.sources[idx]};
+        INSTRUMENTS[r.ticker]=Object.assign(item,old,{indices:r.indices});
+      });
+    }
+    renderHeader();readHash();
+  }).catch(showError);
 
   if (!demoMode && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
 })();

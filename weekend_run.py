@@ -1,16 +1,20 @@
 """Scanner hebdomadaire, sans placement d'ordre réel."""
-from datetime import date
+from datetime import date, timedelta
 import sys
 import os
 import json
 from pathlib import Path
-import config, data, indicators, scoring
+import config, data, indicators, scoring, universe
 
 DEMO_FRIDAY = date(2026, 12, 18)
 def market(ticker): return "eu" if "." in ticker else "us"
-def benchmark_ticker(ticker):
-    if ticker == "CSPX.AS": return "SXR8.DE"  # proxy S&P 500 coté en EUR
+def benchmark_ticker(ticker, members=None):
+    if ticker in config.ETF_BENCHMARKS: return config.ETF_BENCHMARKS[ticker]
+    if ticker == "CSPX.AS": return "SXR8.DE"
     if ticker in config.ETF_TICKERS: return config.BENCHMARK_WORLD
+    idx=universe.primary_index(ticker,members)
+    if idx=="Nasdaq-100": return config.BENCHMARK_NDX
+    if idx=="CAC 40": return config.BENCHMARK_CAC
     return config.BENCHMARK_EU if market(ticker) == "eu" else config.BENCHMARK_US
 
 def consensus_for(ticker, info, cutoff, currency):
@@ -26,43 +30,99 @@ def consensus_for(ticker, info, cutoff, currency):
         return {"target": info.get("targetMeanPrice"), "rating": info.get("recommendationMean")}, "Yahoo Finance", date.today().isoformat()
     return None, "Indisponible", None
 
-def analyse(ticker, demo=False, i=0, execution=False, cutoff=None):
-    cutoff = cutoff or (DEMO_FRIDAY if demo else indicators.last_closed_friday())
-    etf = ticker in config.ETF_TICKERS
-    # Cet univers initial ne contient que des titres cotés en EUR ou USD.
-    expected = "EUR" if market(ticker) == "eu" else "USD"
-    bench = benchmark_ticker(ticker)
-    if demo:
-        hist = data.synthetic_history(i, drift=0.0012 - 0.00005*i)
-        bh = data.synthetic_history(99, drift=0.0003)
-        info = {"currency":expected, "trailingPE":15+i, "returnOnEquity":0.22-0.005*i,
-                "debtToEquity":40+10*i,"revenueGrowth":0.15-0.005*i,"profitMargins":0.2}
-        cons = {"target":float(hist.Close.iloc[-1])*1.2,"rating":1.8}
-        source, source_date = "Simulation", cutoff.isoformat()
-    else:
-        hist, info = data.fetch_history(ticker), data.fetch_info(ticker)
-        bh = data.fetch_history(bench)
-        # En cas de devise absente ou inattendue : ne pas engager le portefeuille.
-        if not info or info.get("currency") != expected: return None
-        cons, source, source_date = consensus_for(ticker, info, cutoff, expected)
-    f = indicators.technical_features(hist, cutoff)
-    bf = indicators.technical_features(bh, cutoff)
-    fx = data.fx_rate(expected, cutoff, demo)
-    if not f or fx is None: return None
-    tech, mom = scoring.technical_score(f), scoring.momentum_score(f, bf)
-    fund = None if etf else scoring.fundamental_score(info)
-    co = None if etf else scoring.consensus_score(cons, f["price"])
-    score = scoring.global_score(tech, fund, co, mom, etf=etf)
-    # Le score actions incomplet ou la tendance insuffisante ne déclenchent pas d'achat.
-    f = {**f, "price_eur": f["price"]*fx, "atr_eur": f["atr"]*fx}
-    return {"ticker":ticker,"f":f,"tech":tech,"fund":fund,"cons":co,"momentum":mom,
-            "score":score,"trend_ok":bool(scoring.trend_ok(f)),"etf":etf,"currency":expected,
-            "fx":fx,"benchmark":bench,"regime":market_regime(bf),"chart":indicators.weekly_chart(hist,cutoff) if demo or os.environ.get("NICO_ALLOW_CHART_PUBLICATION")=="1" else [],"consensus_source":("Non applicable" if etf else source),
-            "consensus_date":(None if etf else source_date),"cutoff":cutoff.isoformat()}
+def demo_history(ticker):
+    # Identifiant stable dans la liste de travail ; même historique en exécution.
+    import hashlib
+    seed=int.from_bytes(hashlib.sha256(ticker.encode()).digest()[:4],"big")
+    return data.synthetic_history(seed,drift=.0012-.00005*(seed%40))
 
-def scan(demo=False, cutoff=None):
-    rows = [r for i,t in enumerate(config.WATCHLIST) if (r:=analyse(t,demo,i,cutoff=cutoff))]
-    return sorted(rows, key=lambda r: r["score"] if r["score"] is not None else -1, reverse=True)
+def price_row(ticker,hist,bf,fx,cutoff,bench,indices,eligible=True,demo=False):
+    if not data.valid_history(hist):return None
+    f=indicators.technical_features(hist,cutoff)
+    if not f or fx is None:return None
+    tech,mom=scoring.technical_score(f),scoring.momentum_score(f,bf)
+    f={**f,"price_eur":f["price"]*fx,"atr_eur":f["atr"]*fx}
+    return {"ticker":ticker,"f":f,"tech":tech,"fund":None,"cons":None,"momentum":mom,
+            "score":None,"trend_ok":bool(scoring.trend_ok(f)),"etf":ticker in config.ETF_TICKERS,
+            "currency":"EUR" if market(ticker)=="eu" else "USD","fx":fx,"benchmark":bench,
+            "regime":market_regime(bf),"chart":indicators.weekly_chart(hist,cutoff) if demo or os.environ.get("NICO_ALLOW_CHART_PUBLICATION")=="1" else [],
+            "consensus_source":"Non évalué (préfiltre technique)","consensus_date":None,"cutoff":cutoff.isoformat(),
+            "indices":list(indices),"in_universe":eligible,"stage":"technique"}
+
+def potentially_eligible(r):
+    # Uniquement des conditions nécessaires : ne peut retirer un candidat valide.
+    if not r["in_universe"] or not r["trend_ok"] or r["regime"] not in ("favorable","mixte"):return False
+    f=r["f"];target=f.get("target") or {}
+    if target.get("upside",0)<=config.MIN_TECH_UPSIDE:return False
+    if not scoring.valid(r["momentum"]):return False
+    upper=scoring.global_score(r["tech"],100,100,r["momentum"],etf=r["etf"])
+    if upper is None or upper<config.MIN_SCORE:return False
+    p,dist=f["price_eur"],config.STOP_ATR_MULT*f["atr_eur"]
+    return 0<dist<p and min(int(config.MAX_LINE_EUR//(p*(1+config.FEE))),int(config.MAX_RISK_EUR//dist))>=config.MIN_ORDER_QTY
+
+def enrich(r,info,cutoff,demo=False):
+    r["stage"]="fondamentaux"
+    if not info or info.get("currency")!=r["currency"]:
+        r["stage"]="devise/données non vérifiées"
+        r["consensus_source"]="Indisponible"
+        return r
+    if demo:
+        cons,source,source_date={"target":r["f"]["price"]*1.2,"rating":1.8},"Simulation",cutoff.isoformat()
+    else:
+        cons,source,source_date=consensus_for(r["ticker"],info,cutoff,r["currency"])
+    r["fund"]=None if r["etf"] else scoring.fundamental_score(info)
+    r["cons"]=None if r["etf"] else scoring.consensus_score(cons,r["f"]["price"])
+    r["score"]=scoring.global_score(r["tech"],r["fund"],r["cons"],r["momentum"],etf=r["etf"])
+    r["consensus_source"]="Non applicable" if r["etf"] else source
+    r["consensus_date"]=None if r["etf"] else source_date
+    return r
+
+def analyse(ticker,demo=False,i=0,execution=False,cutoff=None):
+    cutoff=cutoff or (DEMO_FRIDAY if demo else indicators.last_closed_friday())
+    rows=universe.members(cutoff+timedelta(days=3))
+    expected="EUR" if market(ticker)=="eu" else "USD"
+    bench=benchmark_ticker(ticker,rows)
+    hist=demo_history(ticker) if demo else data.fetch_history(ticker)
+    bh=demo_history(bench) if demo else data.fetch_history(bench)
+    bf=indicators.technical_features(bh,cutoff) if data.valid_history(bh) else None
+    r=price_row(ticker,hist,bf,data.fx_rate(expected,cutoff,demo),cutoff,bench,rows.get(ticker,{}).get("indices",[]),ticker in rows,demo)
+    if r is None:return None
+    info={"currency":expected,"trailingPE":15+i%10,"returnOnEquity":.22,"debtToEquity":40,"revenueGrowth":.15,"profitMargins":.2} if demo else data.fetch_info(ticker)
+    return enrich(r,info,cutoff,demo)
+
+def scan_with_summary(demo=False,cutoff=None,held=(),price_loader=None,info_loader=None):
+    cutoff=cutoff or (DEMO_FRIDAY if demo else indicators.last_closed_friday())
+    effective=cutoff+timedelta(days=3)
+    members=universe.members(effective)
+    tickers=sorted(set(members)|set(held))
+    refs={t:benchmark_ticker(t,members) for t in tickers}
+    assets=sorted(set(tickers)|set(refs.values()))
+    histories={t:demo_history(t) for t in assets} if demo else (price_loader or data.fetch_histories)(assets)
+    features={t:indicators.technical_features(histories.get(t),cutoff) if data.valid_history(histories.get(t)) else None for t in set(refs.values())}
+    fx={c:data.fx_rate(c,cutoff,demo) for c in ("EUR","USD")}
+    rows=[];requested_full=0
+    for t in tickers:
+        cur="EUR" if market(t)=="eu" else "USD"
+        r=price_row(t,histories.get(t),features[refs[t]],fx[cur],cutoff,refs[t],members.get(t,{}).get("indices",[]),t in members,demo)
+        if r is None:continue
+        if demo or t in held or potentially_eligible(r):
+            requested_full+=1
+            info={"currency":cur,"trailingPE":20,"returnOnEquity":.22,"debtToEquity":40,"revenueGrowth":.15,"profitMargins":.2} if demo else (info_loader or data.fetch_info)(t)
+            enrich(r,info,cutoff,demo)
+        rows.append(r)
+    ranked=sorted(rows,key=lambda r:(-(r["score"] if r["score"] is not None else -1),-r["tech"],r["ticker"]))
+    summary=universe.summary(members,effective)
+    scanned={r["ticker"] for r in rows if r["in_universe"]}
+    coverage={idx:sum(t in scanned for t,r in members.items() if r["kind"]=="stock" and idx in r["indices"])/summary["counts"][idx] for idx in universe.INDEXES}
+    summary.update(scanned=len(scanned),requested=len(members),missing=sorted(set(members)-scanned),
+                   coverage=coverage,index_regimes={idx:market_regime(features.get(ref)) for idx,ref in zip(universe.INDEXES,(config.BENCHMARK_US,config.BENCHMARK_NDX,config.BENCHMARK_CAC))},
+                   full_requested=requested_full,full_scored=sum(r["score"] is not None for r in ranked),
+                   technical_candidates=sum(potentially_eligible(r) for r in ranked),
+                   entry_data_ok=summary["fresh"] and all(v>=config.MIN_SCAN_COVERAGE for v in coverage.values()) and all(features.get(ref) is not None for ref in (config.BENCHMARK_US,config.BENCHMARK_NDX,config.BENCHMARK_CAC)))
+    return ranked,summary
+
+def scan(demo=False,cutoff=None):
+    return scan_with_summary(demo,cutoff)[0]
 
 def market_regime(f):
     """Filtre de prix de l'indice, pas une prédiction macro-économique."""
@@ -88,7 +148,7 @@ def macro_context(available_day,path="macro_context.json"):
 
 def entry_policy(ranked,macro):
     """Filtre régional + budget de nouveaux achats. Les sorties restent libres."""
-    eligible=[r for r in ranked if r.get("regime") in ("favorable","mixte")]
+    eligible=[r for r in ranked if r.get("in_universe",True) and r.get("regime") in ("favorable","mixte")]
     status=macro.get("status")
     if status=="défavorable": return [],0
     cap=config.MAX_NEW_PER_WEEK if status=="favorable" else 1
@@ -98,7 +158,7 @@ def entry_policy(ranked,macro):
 
 def build_portfolio(ranked):
     # La sélection est une liste de candidats, non une obligation d'investir.
-    picks = [r for r in ranked if r["score"] is not None and r["score"] >= config.MIN_SCORE and r["trend_ok"]
+    picks = [r for r in ranked if r.get("in_universe",True) and r["score"] is not None and r["score"] >= config.MIN_SCORE and r["trend_ok"]
              and r["f"].get("target") and r["f"]["target"]["upside"] > config.MIN_TECH_UPSIDE]
     # Ne pas tronquer avant le contrôle des titres déjà détenus ou trop chers.
     lines = []
@@ -125,5 +185,9 @@ def report(ranked, portfolio):
     return "\n".join(out)
 
 if __name__ == "__main__":
-    ranked = scan("--demo" in sys.argv)
-    print(report(ranked, build_portfolio(ranked)))
+    ranked,summary=scan_with_summary("--demo" in sys.argv)
+    if "--diagnostic" in sys.argv:
+        # Seuls les comptes et la couverture sont publiés, aucun cours ni recommandation actuelle.
+        summary["complete_candidates"]=len(build_portfolio(entry_policy(ranked,{"status":"non renseigné"})[0]))
+        print(json.dumps(summary,ensure_ascii=False,indent=2))
+    else:print(report(ranked,build_portfolio(ranked)))

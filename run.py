@@ -23,7 +23,7 @@ def weekly(demo=False,today=None):
         existing=json.loads(plan_path.read_text())
         if existing["cutoff"]==cutoff.isoformat():
             return existing
-    ranked=wr.scan(demo,cutoff)
+    ranked,scan_summary=wr.scan_with_summary(demo,cutoff,held=state["positions"])
     prices={r["ticker"]:r["f"]["price_eur"] for r in ranked}
     macro={"status":"non renseigné","summary":"Simulation sans donnée macro réelle."} if demo else macro_data.context(today)
     if not demo:
@@ -35,10 +35,11 @@ def weekly(demo=False,today=None):
                 macro["status"]=manual["status"]
                 macro["summary"]+=" · Prudence renforcée par la saisie manuelle."
     eligible,cap=wr.entry_policy(ranked,macro)
+    if not scan_summary["entry_data_ok"]:eligible,cap=[],0
     picks=wr.build_portfolio(eligible)
     if not state["trades"]: cap=min(cap,config.FIRST_ENTRY_MAX)
     orders=pf.plan_orders(state,picks,prices,ranked,entry_limit=cap,day=cutoff)
-    plan={"cutoff":cutoff.isoformat(),"demo":demo,"macro":macro,"entry_limit":cap,"ranked":ranked,"orders":orders,"pending":orders.copy()}
+    plan={"cutoff":cutoff.isoformat(),"demo":demo,"macro":macro,"entry_limit":cap,"ranked":ranked,"scan":scan_summary,"orders":orders,"pending":orders.copy()}
     # Un stop fixé samedi ne s'applique qu'aux séances suivantes.
     pf.trail_stops(state,{r["ticker"]:r["f"]["atr_eur"] for r in ranked},prices)
     pf.save(state,state_path)
@@ -49,7 +50,7 @@ def weekly(demo=False,today=None):
 def get_session(ticker,session,demo,cutoff):
     currency="EUR" if wr.market(ticker)=="eu" else "USD"
     if demo:
-        hist=data.synthetic_history(config.WATCHLIST.index(ticker),drift=0.0012-0.00005*config.WATCHLIST.index(ticker))
+        hist=wr.demo_history(ticker)
         raw=data.session_prices(hist,cutoff)
     else:
         raw=data.session_prices(data.fetch_history(ticker),session)

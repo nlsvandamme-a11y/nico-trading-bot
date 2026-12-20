@@ -3,12 +3,13 @@ import json
 import unittest
 from pathlib import Path
 import pandas as pd
-import config, data, indicators, weekend_run as wr, export_data
+import config, data, indicators, weekend_run as wr, export_data, universe
 
 class DetailTests(unittest.TestCase):
     def test_isin_metadata_coverage(self):
         meta=json.loads(Path("site/data/instruments.json").read_text())
-        self.assertEqual(set(meta),set(config.WATCHLIST))
+        self.assertEqual(set(meta),set(config.LEGACY_WATCHLIST))
+        self.assertEqual(set(universe.members()),set(config.WATCHLIST))
         for ticker,v in meta.items():
             code=v["isin"]
             self.assertRegex(code,r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")

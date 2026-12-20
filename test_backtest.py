@@ -55,7 +55,7 @@ class BacktestTests(unittest.TestCase):
         self.assertAlmostEqual(first["net_return"],first["final_eur"]/config.CAPITAL-1)
         self.assertLessEqual(first["open_positions"],config.MAX_POSITIONS)
         self.assertGreaterEqual(first["end_cash_eur"],0)
-        self.assertEqual(set(first["benchmarks_total_return_eur"]),{"Monde","Europe","USA"})
+        self.assertEqual(set(first["benchmarks_total_return_eur"]),{"S&P 500","Nasdaq-100","CAC 40"})
 
     def test_fx_uses_only_valid_reference_closes(self):
         f=self.hist[bt.FX].copy()

@@ -11,9 +11,9 @@ import math
 from pathlib import Path
 import numpy as np
 import pandas as pd
-import config, indicators, scoring, portfolio as pf, weekend_run as wr
+import config, indicators, scoring, portfolio as pf, weekend_run as wr, data, universe as membership
 
-REFERENCE = {"Monde": config.BENCHMARK_WORLD, "Europe": config.BENCHMARK_EU, "USA": config.BENCHMARK_US}
+REFERENCE = {"S&P 500": config.BENCHMARK_US, "Nasdaq-100": config.BENCHMARK_NDX, "CAC 40": config.BENCHMARK_CAC}
 FX = "EURUSD=X"
 
 class DataError(ValueError):
@@ -58,7 +58,7 @@ def normalize_fx(frame):
     return f
 
 def currency(ticker):
-    return "EUR" if wr.market(ticker)=="eu" else "USD"
+    return "EUR" if wr.market(ticker)=="eu" or ticker=="^FCHI" else "USD"
 
 def fx_at(hist,ticker,when):
     if currency(ticker)=="EUR": return 1.0
@@ -86,11 +86,10 @@ def download_history(universe,start,end,allow_partial=False,fetch=None):
     rapporter toute exclusion ; jamais remplir des cours défectueux.
     """
     if fetch is None:
-        import yfinance as yf
-        def fetch(t):
-            return yf.Ticker(t).history(start=(start-timedelta(days=550)).isoformat(),
-                   end=(end+timedelta(days=1)).isoformat(),interval="1d",
-                   auto_adjust=True,actions=False,raise_errors=True,timeout=12)
+        # Requête par lots plutôt que plusieurs centaines d'appels successifs.
+        raw=data.fetch_histories(required_assets(universe),start=(start-timedelta(days=550)).isoformat(),
+                                 end=(end+timedelta(days=1)).isoformat())
+        fetch=raw.get
     history={};rejected={}
     for t in required_assets(universe):
         try:
@@ -108,6 +107,12 @@ def download_history(universe,start,end,allow_partial=False,fetch=None):
     if missing_refs:raise DataError("Benchmark/change indispensable manquant : "+str({t:rejected.get(t,"absent") for t in sorted(missing_refs)}))
     if allow_partial and (len(selected)<math.ceil(.7*len(universe)) or {wr.market(t) for t in selected}!={wr.market(t) for t in universe}):
         raise DataError("Couverture insuffisante pour un diagnostic partiel : "+str(excluded))
+    if allow_partial and len(universe)>100:
+        members=membership.members()
+        for idx in membership.INDEXES:
+            requested={t for t in universe if idx in members.get(t,{}).get("indices",[]) and t not in config.ETF_TICKERS}
+            if requested and len(requested&set(selected))<math.ceil(.7*len(requested)):
+                raise DataError("Couverture historique insuffisante pour "+idx)
     return history,selected,excluded
 
 def load_archives(path):
@@ -135,16 +140,17 @@ def archived_at(archives,t,cutoff):
     rows=[r for r in archives.get(t,[]) if 0<=(cutoff-r[0]).days<=30]
     return (rows[-1][1],rows[-1][2]) if rows else (None,None)
 
-def rank_at(hist,universe,cutoff,archives):
+def rank_at(hist,universe,cutoff,archives,prepared=None):
     """Aucun accès aux bougies après cutoff dans le calcul des décisions."""
     feature={}
     rows=[]
     for t in set(universe)|{wr.benchmark_ticker(t) for t in universe}:
-        feature[t]=indicators.technical_features(hist[t],cutoff)
+        feature[t]=indicators.prepared_at(prepared[t],cutoff) if prepared is not None else indicators.technical_features(hist[t],cutoff)
+    rates={c:fx_at(hist,t,cutoff) for c,t in {"EUR":"^FCHI","USD":"SPY"}.items()}
     for t in universe:
         f=feature[t]
         if f is None: continue
-        rate=fx_at(hist,t,cutoff)
+        rate=rates[currency(t)]
         if rate is None: continue
         b=feature[wr.benchmark_ticker(t)]
         tech=scoring.technical_score(f)
@@ -189,6 +195,7 @@ def replay(hist,universe,start,end,archives=None,synthetic=False):
     if start>=end: raise ValueError("Période invalide.")
     hist={t:normalize_fx(f) if t==FX else normalize(f,t) for t,f in hist.items()}
     verified_period(hist,universe,start,end)
+    prepared={t:indicators.prepare_weekly(hist[t],end) for t in set(universe)|{wr.benchmark_ticker(t) for t in universe}}
     dates=[d.date() for d in pd.bdate_range(start,end)]
     st=pf.new_state();pending=[];planned_week=None
     skips=0; marks=0; exposure=[]; candidate_weeks=0
@@ -197,7 +204,7 @@ def replay(hist,universe,start,end,archives=None,synthetic=False):
         cutoff=indicators.last_closed_friday(d)
         # Chaque vendredi est exclu des signaux exécutés pendant sa séance.
         if cutoff!=planned_week:
-            ranked=rank_at(hist,universe,cutoff,archives)
+            ranked=rank_at(hist,universe,cutoff,archives,prepared)
             # Une ligne de l'univers manquante est signalée, jamais remplie.
             analyzed+=1
             if len(ranked)!=len(universe): skips+=1
@@ -293,17 +300,18 @@ def main():
     parser.add_argument("--start",type=date.fromisoformat,default=date(2021,1,1))
     parser.add_argument("--end",type=date.fromisoformat,default=date(2025,12,31))
     parser.add_argument("--allow-partial",action="store_true",help="Diagnostic Yahoo uniquement : exclusions explicites, minimum 70 % et deux régions si demandées.")
-    parser.add_argument("--universe",choices=["base","expanded"],default="expanded",help="Univers historique initial ou liste élargie.")
+    parser.add_argument("--universe",choices=["base","expanded","indices"],default="indices",help="Univers initial, V4, ou trois indices V5 (composition actuelle, biais de survivance).")
     parser.add_argument("--scores",type=Path,help="Archives point-in-time fondamentaux/consensus JSON")
     parser.add_argument("--output",type=Path,default=Path("backtest_result.json"))
     args=parser.parse_args()
-    universe=config.BASE_WATCHLIST if args.universe=='base' else config.WATCHLIST
+    universe={"base":config.BASE_WATCHLIST,"expanded":config.LEGACY_WATCHLIST,"indices":config.WATCHLIST}[args.universe]
     requested=list(universe);excluded={}
     if args.allow_partial and not args.yahoo:parser.error("--allow-partial exige --yahoo")
     if args.demo:hist=synthetic_data(universe,args.start,args.end)
     elif args.csv:hist=read_csvs(args.csv,required_assets(universe))
     else:hist,universe,excluded=download_history(universe,args.start,args.end,args.allow_partial)
     result=replay(hist,universe,args.start,args.end,load_archives(args.scores),args.demo)
+    result["universe_mode"]=args.universe
     result["requested_universe_size"]=len(requested)
     result["included_tickers"]=universe
     result["excluded_tickers"]=excluded
