@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-20T13:42",
+ "generated": "2026-12-20T13:51",
  "demo": false,
  "capital": 20000.0,
  "portfolio": {
@@ -34,7 +34,7 @@
    "side": "BUY",
    "ticker": "V",
    "qty": 5,
-   "stop": 411.509775332506,
+   "stop": 411.50977532948156,
    "why": "score 83"
   },
   {
@@ -48,14 +48,14 @@
    "side": "BUY",
    "ticker": "COST",
    "qty": 2,
-   "stop": 1002.1485312102936,
+   "stop": 1002.14853239979,
    "why": "score 74"
   },
   {
    "side": "BUY",
    "ticker": "AAPL",
    "qty": 6,
-   "stop": 322.89392637435515,
+   "stop": 322.8939263812414,
    "why": "score 72"
   },
   {
@@ -69,7 +69,7 @@
    "side": "BUY",
    "ticker": "MSFT",
    "qty": 4,
-   "stop": 421.22684448612216,
+   "stop": 421.22684447720957,
    "why": "score 69"
   }
  ],
@@ -147,6 +147,38 @@
    "price": 199.47999572753906
   },
   {
+   "ticker": "CSPX.AS",
+   "score": 64.54146739553576,
+   "tech": 64.54146739553576,
+   "fund": null,
+   "cons": null,
+   "price": 723.1500244140625
+  },
+  {
+   "ticker": "IWDA.AS",
+   "score": 64.49267241775914,
+   "tech": 64.49267241775914,
+   "fund": null,
+   "cons": null,
+   "price": 127.72000122070312
+  },
+  {
+   "ticker": "EUNL.DE",
+   "score": 64.47239048593035,
+   "tech": 64.47239048593035,
+   "fund": null,
+   "cons": null,
+   "price": 127.70500183105469
+  },
+  {
+   "ticker": "VWCE.DE",
+   "score": 62.28557713777452,
+   "tech": 62.28557713777451,
+   "fund": null,
+   "cons": null,
+   "price": 166.4600067138672
+  },
+  {
    "ticker": "ABI.BR",
    "score": 59.05886546739139,
    "tech": 49.67401456793493,
@@ -177,38 +209,6 @@
    "fund": 100.0,
    "cons": null,
    "price": 282.489990234375
-  },
-  {
-   "ticker": "IWDA.AS",
-   "score": 50.0,
-   "tech": 50.0,
-   "fund": null,
-   "cons": null,
-   "price": NaN
-  },
-  {
-   "ticker": "VWCE.DE",
-   "score": 50.0,
-   "tech": 50.0,
-   "fund": null,
-   "cons": null,
-   "price": NaN
-  },
-  {
-   "ticker": "CSPX.AS",
-   "score": 50.0,
-   "tech": 50.0,
-   "fund": null,
-   "cons": null,
-   "price": NaN
-  },
-  {
-   "ticker": "EUNL.DE",
-   "score": 50.0,
-   "tech": 50.0,
-   "fund": null,
-   "cons": null,
-   "price": NaN
   },
   {
    "ticker": "ASML.AS",
