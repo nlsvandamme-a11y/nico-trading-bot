@@ -1,22 +1,27 @@
-"""Configuration de NICO TRADING BOT."""
-
-CAPITAL = 20_000.0          # capital virtuel en EUR
+"""Paramètres du simulateur (hypothèses à valider par backtest)."""
+CAPITAL = 20_000.0
 MAX_POSITIONS = 8
-MAX_WEIGHT = 0.15           # max 15 % du capital par ligne
-MIN_CASH = 0.05             # on garde au moins 5 % de cash
-STOP_ATR_MULT = 2.0         # stop-loss = prix - 2 x ATR
-MIN_SCORE = 60              # score global minimal pour entrer
-TARGET_ANNUAL = 0.20        # objectif de travail, aucune garantie
-
-# Poids du score global (renormalises si une source manque)
-WEIGHTS = {"technical": 0.40, "fundamental": 0.30, "consensus": 0.30}
-
-# Univers de depart (a elargir) : Monde = US + Europe
+MAX_LINE_EUR = 2500.0
+MAX_WEIGHT = MAX_LINE_EUR / CAPITAL
+MIN_CASH = 0.05
+STOP_ATR_MULT = 2.0
+MAX_RISK_EUR = 100.0
+MAX_TOTAL_RISK_EUR = 400.0
+MIN_SCORE = 80
+EXIT_SCORE = 55
+TARGET_ANNUAL = 0.20
+DD_STOP = 0.10
+FEE = 0.001
+WEIGHTS = {"technical": 0.35, "fundamental": 0.35, "consensus": 0.15, "momentum": 0.15}
+# Les ETF n'ont pas de bilan ni de consensus de société. Score provisoire distinct.
+ETF_WEIGHTS = {"technical": 0.70, "momentum": 0.30}
+ETF_TICKERS = {"IWDA.AS", "VWCE.DE", "CSPX.AS", "EUNL.DE"}
 WATCHLIST = [
-    # US
     "AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "JNJ", "V", "COST",
-    # Europe
     "ASML.AS", "MC.PA", "OR.PA", "SAP.DE", "SU.PA", "AIR.PA", "ABI.BR", "UCB.BR",
-    # ETF
-    "IWDA.AS", "VWCE.DE", "CSPX.AS", "EUNL.DE",
+    *sorted(ETF_TICKERS),
 ]
+# Proxies d'indices à vérifier auprès du fournisseur (même devise que les titres).
+BENCHMARK_US = "SPY"
+BENCHMARK_EU = "EXSA.DE"
+BENCHMARK_WORLD = "IWDA.AS"

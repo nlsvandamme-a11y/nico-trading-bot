@@ -1,5 +1,5 @@
 // Cache minimal : l'appli s'ouvre hors ligne, les donnees se rafraichissent des qu'il y a du reseau.
-const SHELL = "nico-shell-v1";
+const SHELL = "nico-shell-v2";
 const FILES = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {

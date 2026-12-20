@@ -1,85 +1,92 @@
-"""Analyse du week-end : classe l'univers, choisit max 8 titres, genere le rapport du lundi.
-
-Usage :  python weekend_run.py          (donnees reelles Yahoo)
-         python weekend_run.py --demo   (donnees fictives, test hors-ligne)
-"""
-import sys
+"""Scanner hebdomadaire, sans placement d'ordre réel."""
 from datetime import date
+import sys
+import config, data, indicators, scoring
 
-import config
-import data
-import indicators
-import scoring
+DEMO_FRIDAY = date(2026, 12, 18)
+def market(ticker): return "eu" if "." in ticker else "us"
+def benchmark_ticker(ticker):
+    if ticker == "CSPX.AS": return "SXR8.DE"  # proxy S&P 500 coté en EUR
+    if ticker in config.ETF_TICKERS: return config.BENCHMARK_WORLD
+    return config.BENCHMARK_EU if market(ticker) == "eu" else config.BENCHMARK_US
 
+def consensus_for(ticker, info, cutoff, currency):
+    c = data.load_consensus().get(ticker)
+    if c and c.get("source") == "Zonebourse" and c.get("currency") == currency:
+        try:
+            age = (cutoff - date.fromisoformat(c["date"])).days
+            if 0 <= age <= 30 and scoring.consensus_score(c, 1) is not None:
+                return c, "Zonebourse (saisie datée)", c["date"]
+        except (ValueError, KeyError, TypeError):
+            pass
+    if info and scoring.valid(info.get("numberOfAnalystOpinions")) and info["numberOfAnalystOpinions"] >= 3:
+        return {"target": info.get("targetMeanPrice"), "rating": info.get("recommendationMean")}, "Yahoo Finance", date.today().isoformat()
+    return None, "Indisponible", None
 
-def analyse(ticker, demo=False, i=0, execution=False):
-    """execution=True : lancement du lundi soir. L'analyse porte sur les donnees jusqu'a vendredi,
-    et on recupere l'ouverture et la cloture de lundi pour executer et valoriser."""
-    next_open = next_close = None
+def analyse(ticker, demo=False, i=0, execution=False, cutoff=None):
+    cutoff = cutoff or (DEMO_FRIDAY if demo else indicators.last_closed_friday())
+    etf = ticker in config.ETF_TICKERS
+    # Cet univers initial ne contient que des titres cotés en EUR ou USD.
+    expected = "EUR" if market(ticker) == "eu" else "USD"
+    bench = benchmark_ticker(ticker)
     if demo:
-        hist = data.synthetic_history(i, drift=0.0008 - 0.00005 * i)
-        if execution:
-            next_open = next_close = float(hist["Close"].iloc[-1])
-        info = {"trailingPE": 15 + i, "returnOnEquity": 0.22 - 0.005 * i,
-                "debtToEquity": 40 + 10 * i, "revenueGrowth": 0.15 - 0.005 * i, "profitMargins": 0.2}
-        cons = {"target": hist["Close"].iloc[-1] * (1.2 - 0.01 * i), "rating": 1.8 + 0.1 * (i % 5)}
+        hist = data.synthetic_history(i, drift=0.0012 - 0.00005*i)
+        bh = data.synthetic_history(99, drift=0.0003)
+        info = {"currency":expected, "trailingPE":15+i, "returnOnEquity":0.22-0.005*i,
+                "debtToEquity":40+10*i,"revenueGrowth":0.15-0.005*i,"profitMargins":0.2}
+        cons = {"target":float(hist.Close.iloc[-1])*1.2,"rating":1.8}
+        source, source_date = "Simulation", cutoff.isoformat()
     else:
         hist, info = data.fetch_history(ticker), data.fetch_info(ticker)
-        cons = data.load_consensus().get(ticker)
-        if execution and hist is not None and len(hist) > 1:
-            # Seance du jour = lundi seulement si la derniere barre est datee d'aujourd'hui
-            if hist.index[-1].date() == date.today():
-                next_open = float(hist["Open"].iloc[-1])
-                next_close = float(hist["Close"].iloc[-1])
-                hist = hist.iloc[:-1]
-    f = indicators.technical_features(hist)
-    if not f:
-        return None
-    t = scoring.technical_score(f)
-    fu = scoring.fundamental_score(info)
-    co = scoring.consensus_score(cons, f["price"])
-    return {"ticker": ticker, "f": f, "tech": t, "fund": fu, "cons": co,
-            "score": scoring.global_score(t, fu, co),
-            "next_open": next_open, "next_close": next_close}
+        bh = data.fetch_history(bench)
+        # En cas de devise absente ou inattendue : ne pas engager le portefeuille.
+        if not info or info.get("currency") != expected: return None
+        cons, source, source_date = consensus_for(ticker, info, cutoff, expected)
+    f = indicators.technical_features(hist, cutoff)
+    bf = indicators.technical_features(bh, cutoff)
+    fx = data.fx_rate(expected, cutoff, demo)
+    if not f or fx is None: return None
+    tech, mom = scoring.technical_score(f), scoring.momentum_score(f, bf)
+    fund = None if etf else scoring.fundamental_score(info)
+    co = None if etf else scoring.consensus_score(cons, f["price"])
+    score = scoring.global_score(tech, fund, co, mom, etf=etf)
+    # Le score actions incomplet ou la tendance insuffisante ne déclenchent pas d'achat.
+    f = {**f, "price_eur": f["price"]*fx, "atr_eur": f["atr"]*fx}
+    return {"ticker":ticker,"f":f,"tech":tech,"fund":fund,"cons":co,"momentum":mom,
+            "score":score,"trend_ok":bool(scoring.trend_ok(f)),"etf":etf,"currency":expected,
+            "fx":fx,"benchmark":bench,"consensus_source":("Non applicable" if etf else source),
+            "consensus_date":(None if etf else source_date),"cutoff":cutoff.isoformat()}
 
+def scan(demo=False, cutoff=None):
+    rows = [r for i,t in enumerate(config.WATCHLIST) if (r:=analyse(t,demo,i,cutoff=cutoff))]
+    return sorted(rows, key=lambda r: r["score"] if r["score"] is not None else -1, reverse=True)
 
 def build_portfolio(ranked):
-    picks = [r for r in ranked if r["score"] >= config.MIN_SCORE][: config.MAX_POSITIONS]
-    investable = config.CAPITAL * (1 - config.MIN_CASH)
-    total = sum(p["score"] for p in picks) or 1
+    # La sélection est une liste de candidats, non une obligation d'investir.
+    picks = [r for r in ranked if r["score"] is not None and r["score"] >= config.MIN_SCORE and r["trend_ok"]][:config.MAX_POSITIONS]
     lines = []
     for p in picks:
-        alloc = min(investable * p["score"] / total, config.CAPITAL * config.MAX_WEIGHT)
-        price = p["f"]["price"]
-        lines.append({**p, "alloc": alloc, "qty": int(alloc // price),
-                      "stop": price - config.STOP_ATR_MULT * p["f"]["atr"]})
+        price, atr = p["f"]["price_eur"], p["f"]["atr_eur"]
+        distance = config.STOP_ATR_MULT*atr
+        if not 0 < distance < price: continue
+        qty = min(int(config.MAX_LINE_EUR//price), int(config.MAX_RISK_EUR//distance))
+        if qty > 0:
+            lines.append({**p,"alloc":qty*price,"qty":qty,"stop":price-distance})
     return lines
 
-
-def fmt(x):
-    return "n/d" if x is None else f"{x:.0f}"
-
+def fmt(x): return "n/d" if x is None else f"{x:.0f}"
 
 def report(ranked, portfolio):
-    out = [f"# NICO TRADING BOT - Rapport du {date.today():%d/%m/%Y}", "",
-           "Portefeuille virtuel, aucune garantie de rendement. Ce n'est pas un conseil en investissement.", "",
-           "## Decisions pour lundi", ""]
-    if not portfolio:
-        out.append("Aucun titre ne passe le seuil : on reste en cash.")
+    out = ["# NICO TRADING BOT — Analyse hebdomadaire", "", "Simulation uniquement.", "",
+           "## Candidats", ""]
     for p in portfolio:
-        out.append(f"- ACHAT {p['ticker']} : {p['qty']} titres (~{p['alloc']:.0f} EUR), "
-                   f"stop {p['stop']:.2f}, score {p['score']:.0f}")
-    out += ["", "## Classement complet", "", "| Titre | Global | Tech | Fond. | Consensus |", "|---|---|---|---|---|"]
+        out.append(f"- {p['ticker']} : {p['qty']} titres (environ {p['alloc']:.0f} EUR), score {fmt(p['score'])}")
+    if not portfolio: out.append("Aucun candidat : pas de nouvel achat.")
+    out += ["","| Titre | Global | Technique | Fondamental | Consensus | Momentum |","|---|---|---|---|---|---|"]
     for r in ranked:
-        out.append(f"| {r['ticker']} | {fmt(r['score'])} | {fmt(r['tech'])} | {fmt(r['fund'])} | {fmt(r['cons'])} |")
+        out.append("| " + " | ".join([r["ticker"], *[fmt(r[k]) for k in ("score","tech","fund","cons","momentum")]]) + " |")
     return "\n".join(out)
 
-
 if __name__ == "__main__":
-    demo = "--demo" in sys.argv
-    tickers = config.WATCHLIST
-    res = [r for i, t in enumerate(tickers) if (r := analyse(t, demo, i)) and r["score"] is not None]
-    ranked = sorted(res, key=lambda r: r["score"], reverse=True)
-    text = report(ranked, build_portfolio(ranked))
-    open("rapport.md", "w").write(text)
-    print(text)
+    ranked = scan("--demo" in sys.argv)
+    print(report(ranked, build_portfolio(ranked)))

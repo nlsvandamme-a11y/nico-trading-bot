@@ -191,7 +191,7 @@ nav button[aria-selected="true"] { color: var(--ink); font-weight: 600; border-t
   function viewLundi() {
     var s = h("section");
     s.appendChild(h("h2", null, "Ordres de lundi"));
-    s.appendChild(h("p", { class: "lead" }, "Calculés à partir de l'analyse du week-end. Portefeuille virtuel, aucun ordre réel."));
+    s.appendChild(h("p", { class: "lead" }, "Plan figé le samedi, simulation à l’ouverture du lundi. Portefeuille virtuel, aucun ordre réel."));
     if (!DATA.orders.length) {
       s.appendChild(h("div", { class: "empty" }, "Aucun ordre cette semaine. Le portefeuille reste tel quel."));
       return s;
@@ -260,7 +260,7 @@ nav button[aria-selected="true"] { color: var(--ink); font-weight: 600; border-t
         h("div", { class: "row" },
           h("span", { class: "tk" }, x.ticker),
           h("span", { class: "num " + sign(x.pnl) }, pctf.format(x.pnl_pct))),
-        h("div", { class: "meta num" }, x.qty + " titres · entrée " + dec.format(x.entry) + " · cours " + dec.format(x.price)),
+        h("div", { class: "meta num" }, x.qty + " titres · entrée " + eur2.format(x.entry) + " · cours " + eur2.format(x.price) + (x.stale ? " (dernier connu)" : "")),
         h("div", { class: "meta num" }, "Stop " + dec.format(x.stop) + " · résultat " + eur2.format(x.pnl))));
     });
     return s;
@@ -276,7 +276,7 @@ nav button[aria-selected="true"] { color: var(--ink); font-weight: 600; border-t
   function viewTitres() {
     var s = h("section");
     s.appendChild(h("h2", null, "Classement des titres"));
-    s.appendChild(h("p", { class: "lead" }, "Score sur 100 : technique, fondamental et consensus. La barre dorée marque les titres retenus."));
+    s.appendChild(h("p", { class: "lead" }, "Score hebdomadaire sur 100 : technique, fondamental, consensus et momentum. Données manquantes : n/d."));
     var held = {};
     DATA.orders.forEach(function (o) { if (o.side === "BUY") held[o.ticker] = true; });
     DATA.portfolio.positions.forEach(function (x) { held[x.ticker] = true; });
@@ -284,8 +284,8 @@ nav button[aria-selected="true"] { color: var(--ink); font-weight: 600; border-t
       s.appendChild(h("article", { class: "card rk" + (held[r.ticker] ? " in" : "") },
         h("div", { class: "row" },
           h("span", { class: "tk" }, r.ticker),
-          h("span", { class: "score" }, String(Math.round(r.score)))),
-        h("div", { class: "bars" }, bar("Technique", r.tech), bar("Fondamental", r.fund), bar("Consensus", r.cons))));
+          h("span", { class: "score" }, r.score == null ? "n/d" : String(Math.round(r.score)))),
+        h("div", { class: "bars" }, bar("Technique", r.tech), bar("Fondamental", r.fund), bar("Consensus", r.cons), bar("Momentum", r.momentum)), h("div", { class: "meta" }, r.etf ? "ETF · score technique/momentum provisoire" : "Consensus : " + (r.consensus_source || "n/d") + (r.consensus_date ? " · " + r.consensus_date : ""))));;
     });
     return s;
   }
@@ -297,17 +297,19 @@ nav button[aria-selected="true"] { color: var(--ink); font-weight: 600; border-t
     var items = [
       ["Capital de départ", eur.format(DATA.capital)],
       ["Positions maximum", String(r.max_positions)],
-      ["Poids maximum par titre", Math.round(r.max_weight * 100) + " %"],
+      ["Montant maximum par ligne", r.max_line_eur == null ? Math.round(r.max_weight * 100) + " %" : eur.format(r.max_line_eur)],
+      ["Risque initial maximum par ligne", r.max_risk_eur == null ? "n/d" : eur.format(r.max_risk_eur)],
+      ["Risque cumulé prévu maximum", r.max_total_risk_eur == null ? "n/d" : eur.format(r.max_total_risk_eur)],
       ["Liquidités gardées", Math.round(r.min_cash * 100) + " % minimum"],
       ["Stop-loss", r.stop_atr + " × volatilité (ATR)"],
       ["Score minimum pour entrer", String(r.min_score) + " / 100"],
-      ["Coupe-circuit", "Plus d'achat après -15 % depuis le plus haut"]
+      ["Coupe-circuit", "Plus d'achat après -" + Math.round((r.dd_stop || 0.15) * 100) + " % depuis le plus haut"]
     ];
     var ul = h("ul", { class: "rules" });
     items.forEach(function (it) { ul.appendChild(h("li", null, h("span", null, it[0]), h("span", { class: "num" }, it[1]))); });
     s.appendChild(h("div", { class: "card" }, ul));
     s.appendChild(h("p", { class: "note" }, "L'objectif de +20 % par an est un objectif de travail, sans aucune garantie. Les résultats passés ne préjugent pas des suivants. Ceci n'est pas un conseil en investissement."));
-    s.appendChild(h("p", { class: "note" }, "Les cours des titres américains sont comptés comme des euros dans cette version : le portefeuille virtuel ignore le change."));
+    s.appendChild(h("p", { class: "note" }, "Les nouveaux rapports comptabilisent les cours en EUR avec un taux journalier approximatif. Stops et frais simulés : le prix de sortie et le risque ne sont jamais garantis."));
     return s;
   }
 
