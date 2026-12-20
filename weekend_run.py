@@ -127,11 +127,17 @@ def scan_with_summary(demo=False,cutoff=None,held=(),price_loader=None,info_load
         cur="EUR" if market(t)=="eu" else "USD"
         r=price_row(t,histories.get(t),features[refs[t]],fx[cur],cutoff,refs[t],members.get(t,{}).get("indices",[]),t in members,demo)
         if r is None:continue
-        if demo or t in held or potentially_eligible(r):
+        rows.append(r)
+    # Enrichissement informatif : ne change pas les filtres d'achat.
+    top = sorted((r for r in rows if r["in_universe"] and not r["etf"]),
+                 key=lambda r: (-(.7*r["tech"]+.3*r["momentum"]),r["ticker"]))[:30]
+    top_tickers = {r["ticker"] for r in top}
+    for r in rows:
+        t,cur=r["ticker"],r["currency"]
+        if demo or t in held or t in top_tickers or potentially_eligible(r):
             requested_full+=1
             info={"currency":cur,"trailingPE":20,"returnOnEquity":.22,"debtToEquity":40,"revenueGrowth":.15,"profitMargins":.2} if demo else (info_loader or data.fetch_info)(t)
             enrich(r,info,cutoff,demo)
-        rows.append(r)
     ranked=sorted(rows,key=lambda r:(-(r["score"] if r["score"] is not None else -1),-r["tech"],r["ticker"]))
     summary=universe.summary(members,effective)
     scanned={r["ticker"] for r in rows if r["in_universe"]}
