@@ -41,6 +41,9 @@ def price_row(ticker,hist,bf,fx,cutoff,bench,indices,eligible=True,demo=False):
     f=indicators.technical_features(hist,cutoff)
     if not f or fx is None:return None
     tech,mom=scoring.technical_score(f),scoring.momentum_score(f,bf)
+    # Bonus borné, sans transformer Bollinger en filtre obligatoire.
+    if scoring.valid(tech) and (f.get("bollinger") or {}).get("bullish"):
+        tech=min(100,tech+5)
     f={**f,"price_eur":f["price"]*fx,"atr_eur":f["atr"]*fx}
     return {"ticker":ticker,"f":f,"tech":tech,"fund":None,"cons":None,"momentum":mom,
             "score":None,"trend_ok":bool(scoring.trend_ok(f)),"etf":ticker in config.ETF_TICKERS,
@@ -130,7 +133,7 @@ def scan_with_summary(demo=False,cutoff=None,held=(),price_loader=None,info_load
         rows.append(r)
     # Enrichissement informatif : ne change pas les filtres d'achat.
     top = sorted((r for r in rows if r["in_universe"] and not r["etf"]),
-                 key=lambda r: (-(.7*r["tech"]+.3*r["momentum"]),r["ticker"]))[:30]
+                 key=lambda r: (-(.7*(r["tech"] or 0)+.3*(r["momentum"] or 0)),r["ticker"]))[:30]
     top_tickers = {r["ticker"] for r in top}
     for r in rows:
         t,cur=r["ticker"],r["currency"]
