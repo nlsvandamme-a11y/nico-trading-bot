@@ -77,3 +77,27 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  historical_diagnostic:
+    # Diagnostic en lecture seule sur les PR de développement. Aucune publication Pages.
+    # Les cours téléchargés ne sont ni commités ni mis en artefact (seuls les agrégats le sont).
+    if: github.event_name == 'pull_request' && github.head_ref == 'develop'
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Diagnostic historique technique + momentum 2021–2025
+        run: python backtest.py --yahoo --start 2021-01-01 --end 2025-12-31 --output backtest_result.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backtest-2021-2025-agregats
+          path: backtest_result.json
+          retention-days: 7

@@ -1,6 +1,8 @@
 """Paramètres du simulateur (hypothèses à valider par backtest)."""
 CAPITAL = 20_000.0
 MAX_POSITIONS = 8
+MAX_NEW_PER_WEEK = 2
+FIRST_ENTRY_MAX = 1
 MAX_LINE_EUR = 2500.0
 MAX_WEIGHT = MAX_LINE_EUR / CAPITAL
 MIN_CASH = 0.05

@@ -25,9 +25,12 @@ def weekly(demo=False,today=None):
             return existing
     ranked=wr.scan(demo,cutoff)
     prices={r["ticker"]:r["f"]["price_eur"] for r in ranked}
-    picks=wr.build_portfolio(ranked)
-    orders=pf.plan_orders(state,picks,prices,ranked)
-    plan={"cutoff":cutoff.isoformat(),"demo":demo,"ranked":ranked,"orders":orders,"pending":orders.copy()}
+    macro={"status":"non renseigné","summary":"Simulation sans donnée macro réelle."} if demo else wr.macro_context(today)
+    eligible,cap=wr.entry_policy(ranked,macro)
+    picks=wr.build_portfolio(eligible)
+    if not state["trades"]: cap=min(cap,config.FIRST_ENTRY_MAX)
+    orders=pf.plan_orders(state,picks,prices,ranked,entry_limit=cap)
+    plan={"cutoff":cutoff.isoformat(),"demo":demo,"macro":macro,"entry_limit":cap,"ranked":ranked,"orders":orders,"pending":orders.copy()}
     # Un stop fixé samedi ne s'applique qu'aux séances suivantes.
     pf.trail_stops(state,{r["ticker"]:r["f"]["atr_eur"] for r in ranked},prices)
     pf.save(state,state_path)

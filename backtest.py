@@ -1,0 +1,284 @@
+"""Diagnostic historique, indépendant du portefeuille de simulation opérationnel.
+
+Par défaut: technique + momentum uniquement (70/30, pas les fondamentaux).
+Mode complet: fournir des notes fondamentales/consensus archivées *à leur date
+de disponibilité*. Aucune donnée actuelle ne remplace un historique manquant.
+"""
+import argparse
+from datetime import date, timedelta
+import json
+import math
+from pathlib import Path
+import numpy as np
+import pandas as pd
+import config, indicators, scoring, portfolio as pf, weekend_run as wr
+
+REFERENCE = {"Monde": config.BENCHMARK_WORLD, "Europe": config.BENCHMARK_EU, "USA": config.BENCHMARK_US}
+FX = "EURUSD=X"
+
+class DataError(ValueError):
+    pass
+
+def normalize(frame, name):
+    """OHLCV journalier, index date locale. Refuse les doublons et valeurs invalides."""
+    if frame is None or frame.empty:
+        raise DataError(f"Historique indisponible : {name}")
+    cols = ["Open", "High", "Low", "Close", "Volume"]
+    if not set(cols) <= set(frame.columns):
+        raise DataError(f"Colonnes OHLCV incomplètes : {name}")
+    f = frame.copy()
+    f.index = pd.DatetimeIndex(f.index).tz_localize(None).normalize()
+    f = f.sort_index()
+    if f.index.has_duplicates:
+        raise DataError(f"Séances en double : {name}")
+    prices = f[["Open","High","Low","Close"]].apply(pd.to_numeric,errors="coerce")
+    if not np.isfinite(prices).all().all() or (prices <= 0).any().any():
+        raise DataError(f"Cours invalides : {name}")
+    # Rejeter les bougies incohérentes, plutôt que d'inventer une correction.
+    if ((prices.Low > prices[["Open","Close"]].min(axis=1)*(1+1e-8)) |
+        (prices.High < prices[["Open","Close"]].max(axis=1)*(1-1e-8))).any():
+        raise DataError(f"Bougie incohérente : {name}")
+    f[["Open","High","Low","Close"]]=prices
+    f["Volume"]=pd.to_numeric(f.Volume,errors="coerce")
+    if (f.Volume < 0).any() or not np.isfinite(f.Volume).all():
+        raise DataError(f"Volumes invalides : {name}")
+    return f
+
+def currency(ticker):
+    return "EUR" if wr.market(ticker)=="eu" else "USD"
+
+def fx_at(hist,ticker,when):
+    if currency(ticker)=="EUR": return 1.0
+    f=hist[FX].loc[:pd.Timestamp(when)]
+    if f.empty or (when-f.index[-1].date()).days>4:
+        return None
+    price=float(f.Close.iloc[-1])
+    return 1/price if math.isfinite(price) and price>0 else None
+
+def required_assets(universe):
+    return sorted(set(universe) | {wr.benchmark_ticker(t) for t in universe} | set(REFERENCE.values()) | {FX})
+
+def read_csvs(folder, tickers):
+    out={}
+    for t in tickers:
+        path=folder/(t+".csv")
+        if not path.exists(): raise DataError(f"Fichier absent : {path.name}")
+        frame=pd.read_csv(path,parse_dates=["Date"]).set_index("Date")
+        out[t]=normalize(frame,t)
+    return out
+
+def download_history(universe,start,end):
+    """Usage personnel, ne sauvegarde ni ne publie les cours bruts."""
+    import yfinance as yf
+    tickers=required_assets(universe)
+    history={}
+    for t in tickers:
+        # Cours ajustés: unités historiques synthétiques, pas relevé de courtier.
+        # Aucune information d'entreprise ou recommandation actuelle n'est chargée.
+        try:
+            frame=yf.Ticker(t).history(start=(start-timedelta(days=550)).isoformat(),
+                   end=(end+timedelta(days=1)).isoformat(),interval="1d",
+                   auto_adjust=True,actions=False,raise_errors=True,timeout=12)
+            history[t]=normalize(frame,t)
+        except Exception as exc:
+            raise DataError(f"Téléchargement incomplet pour {t} ({type(exc).__name__})") from exc
+    return history
+
+def load_archives(path):
+    if path is None: return None
+    rows=json.loads(path.read_text())
+    out={}
+    for r in rows:
+        try:
+            t=r["ticker"]
+            observed=date.fromisoformat(r["available_date"])
+            fund,cons=r["fundamental"],r["consensus"]
+            if not all(scoring.valid(x) and 0<=x<=100 for x in (fund,cons)) or not r["source"].strip():
+                raise ValueError()
+        except (KeyError,ValueError,TypeError,AttributeError) as exc:
+            raise DataError("Archive invalide : date réelle de disponibilité, source et notes 0–100 requises.") from exc
+        out.setdefault(t,[]).append((observed,float(fund),float(cons)))
+    for t,values in out.items():
+        values.sort()
+        if len({r[0] for r in values})!=len(values):raise DataError(f"Archives en double : {t}")
+    return out
+
+def archived_at(archives,t,cutoff):
+    """Seules les notes réellement disponibles au vendredi, 30 jours maximum."""
+    if archives is None: return None,None
+    rows=[r for r in archives.get(t,[]) if 0<=(cutoff-r[0]).days<=30]
+    return (rows[-1][1],rows[-1][2]) if rows else (None,None)
+
+def rank_at(hist,universe,cutoff,archives):
+    """Aucun accès aux bougies après cutoff dans le calcul des décisions."""
+    feature={}
+    rows=[]
+    for t in set(universe)|{wr.benchmark_ticker(t) for t in universe}:
+        feature[t]=indicators.technical_features(hist[t],cutoff)
+    for t in universe:
+        f=feature[t]
+        if f is None: continue
+        rate=fx_at(hist,t,cutoff)
+        if rate is None: continue
+        b=feature[wr.benchmark_ticker(t)]
+        tech=scoring.technical_score(f)
+        mom=scoring.momentum_score(f,b)
+        etf=t in config.ETF_TICKERS
+        fund,cons=archived_at(archives,t,cutoff)
+        if archives is None or etf:
+            score=scoring.global_score(tech,None,None,mom,etf=True)
+        else:
+            score=scoring.global_score(tech,fund,cons,mom)
+        rows.append({"ticker":t,"f":{**f,"price_eur":f["price"]*rate,"atr_eur":f["atr"]*rate},
+                     "score":score,"regime":wr.market_regime(b),"trend_ok":bool(scoring.trend_ok(f))})
+    return sorted(rows,key=lambda r:(-(r["score"] if r["score"] is not None else -1),r["ticker"]))
+
+def quote_at(hist,t,session):
+    f=hist[t]
+    stamp=pd.Timestamp(session)
+    if stamp not in f.index: return None
+    op_fx=fx_at(hist,t,session-timedelta(days=1))
+    cl_fx=fx_at(hist,t,session)
+    if op_fx is None or cl_fx is None: return None
+    row=f.loc[stamp]
+    return {"open":float(row.Open)*op_fx,"low":float(row.Low)*op_fx,"close":float(row.Close)*cl_fx}
+
+def verified_period(hist,universe,start,end):
+    # Ne pas publier des statistiques sur les cours d'une fraction cachée de l'univers.
+    for t in required_assets(universe):
+        if t not in hist: raise DataError(f"Données absentes : {t}")
+        f=hist[t]
+        if f.index[0].date()>start-timedelta(days=370):
+            raise DataError(f"Historique d'échauffement insuffisant : {t}")
+        if f.index[-1].date()<end-timedelta(days=5):
+            raise DataError(f"Historique de fin insuffisant : {t}")
+
+def benchmark_return(hist,t,dates):
+    items=[(d,q) for d in dates if (q:=quote_at(hist,t,d)) is not None]
+    if not items: raise DataError(f"Benchmark indisponible : {t}")
+    first, last = items[0][1]["open"],items[-1][1]["close"]
+    return last/first-1
+
+def replay(hist,universe,start,end,archives=None,synthetic=False):
+    if start>=end: raise ValueError("Période invalide.")
+    hist={t:normalize(f,t) for t,f in hist.items()}
+    verified_period(hist,universe,start,end)
+    dates=[d.date() for d in pd.bdate_range(start,end)]
+    st=pf.new_state();pending=[];planned_week=None
+    skips=0; marks=0; exposure=[]; candidate_weeks=0
+    analyzed=0;missing_full_scores=0
+    for d in dates:
+        cutoff=indicators.last_closed_friday(d)
+        # Chaque vendredi est exclu des signaux exécutés pendant sa séance.
+        if cutoff!=planned_week:
+            ranked=rank_at(hist,universe,cutoff,archives)
+            # Une ligne de l'univers manquante est signalée, jamais remplie.
+            analyzed+=1
+            if len(ranked)!=len(universe): skips+=1
+            missing_full_scores+=sum(r["score"] is None for r in ranked)
+            prices={r["ticker"]:r["f"]["price_eur"] for r in ranked}
+            eligible,cap=wr.entry_policy(ranked,{"status":"non renseigné"})
+            picks=wr.build_portfolio(eligible)
+            candidate_weeks+=int(bool(picks))
+            pending=pf.plan_orders(st,picks,prices,ranked,entry_limit=cap)
+            pf.trail_stops(st,{r["ticker"]:r["f"]["atr_eur"] for r in ranked},prices)
+            planned_week=cutoff
+        quotes={t:q for t in set(st["positions"])|{o["ticker"] for o in pending}
+                if (q:=quote_at(hist,t,d)) is not None}
+        # Ouverture Europe puis USA. Pour l'autre région, seules les dernières
+        # valorisations connues sont utilisables; pas de cours de clôture future.
+        seen={t:p.get("last_price",p["entry"]) for t,p in st["positions"].items()}
+        gap_tickers=set()
+        for region in ("eu","us"):
+            opening={t:q["open"] for t,q in quotes.items() if wr.market(t)==region}
+            seen.update(opening)
+            gap=[{"ticker":t,"side":"SELL","qty":p["qty"],"why":"gap sous stop"}
+                 for t,p in st["positions"].items() if t in opening and opening[t]<=p["stop"]]
+            pf.execute(st,gap,opening,d.isoformat())
+            gap_tickers.update(o["ticker"] for o in gap)
+            if d.weekday()==0:
+                orders=[o for o in pending if o["ticker"] in opening and o["ticker"] not in gap_tickers]
+                pf.execute(st,orders,seen,d.isoformat())
+        # Les stops intraday ne peuvent pas financer des achats du même matin.
+        pending=[]
+        stops=[];fills={}
+        for t,p in st["positions"].items():
+            q=quotes.get(t)
+            if q and q["low"]<=p["stop"]:
+                stops.append({"ticker":t,"side":"SELL","qty":p["qty"],"why":"stop journalier"})
+                fills[t]=min(q["open"],p["stop"])
+        pf.execute(st,stops,fills,d.isoformat())
+        closes={t:q["close"] for t,q in quotes.items()}
+        for t,p in st["positions"].items():
+            if t in closes:p["last_price"]=closes[t]
+        # Jour de fermeture: dernier cours connu. La fréquence de marques
+        # partielles est fournie pour que les statistiques restent auditables.
+        marks+=int(any(t not in closes for t in st["positions"]))
+        val=pf.mark(st,closes,d.isoformat())
+        exposure.append(1-st["cash"]/val if val>0 else 0)
+    # Valorisation finale, sans liquidation théorique ni frais de sortie inventés.
+    end_value=st["equity"][-1]["value"]
+    stats=pf.stats(st);years=(end-start).days/365.25
+    bench={k:benchmark_return(hist,t,dates) for k,t in REFERENCE.items()}
+    returns={}
+    for year in sorted({d.year for d in dates}):
+        rows=[e for e in st["equity"] if e["date"].startswith(str(year))]
+        preceding=[e for e in st["equity"] if e["date"]<rows[0]["date"]]
+        base=preceding[-1]["value"] if preceding else config.CAPITAL
+        returns[str(year)]=rows[-1]["value"]/base-1
+    fees=sum(t["fee"] for t in st["trades"])
+    return {"data":"SYNTHETIQUE — aucune performance réelle" if synthetic else "Historique quotidien fourni",
+            "model":"ARCHIVES_FONDAMENTAUX_CONSENSUS" if archives is not None else "TECHNIQUE_MOMENTUM_SEULEMENT",
+            "start":start.isoformat(),"end":end.isoformat(),"universe_size":len(universe),
+            "initial_eur":config.CAPITAL,"final_eur":end_value,"net_return":stats["perf"],
+            "annualized_return":(end_value/config.CAPITAL)**(1/years)-1,
+            "max_drawdown":stats["max_drawdown"],"closed_trades":stats["trades_clos"],
+            "win_rate":stats["taux_reussite"],"fees_eur":round(fees,2),
+            "avg_exposure":float(np.mean(exposure)),"annual_returns":returns,
+            "benchmarks_total_return_eur":bench,"end_cash_eur":round(st["cash"],2),
+            "open_positions":len(st["positions"]),"weeks_analyzed":analyzed,
+            "weeks_with_candidates":candidate_weeks,"weeks_incomplete_price_coverage":skips,
+            "scores_missing":missing_full_scores,"partial_valuation_days":marks,
+            "limitations":["Univers actuel: biais de survivance et de sélection.",
+                "Cours ajustés: unités historiques synthétiques, frais 0,1%, pas de spread ni fiscalité.",
+                "Change: taux précédent pour exécution, taux journalier de clôture pour valorisation.",
+                "Stops simulés au plus bas journalier; risque réel différent.",
+                "Benchmark buy-and-hold 100% investi sans frais; comparer exposition et drawdown.",
+                "Jours fériés/cours absents: pas de report des ordres du lundi.",
+                "Aucune optimisation de paramètres. Pas de preuve de rendement futur."]}
+
+def synthetic_data(universe,start,end):
+    dates=pd.bdate_range(start-timedelta(days=550),end)
+    out={}
+    for i,t in enumerate(required_assets(universe)):
+        rng=np.random.default_rng(42+i)
+        # Drift alternant: scénario strictement fictif, non calibré sur les marchés.
+        trend=np.where(np.arange(len(dates))%260<150,.001,-.0004)
+        prices=100*np.exp(np.cumsum(trend+rng.normal(0,.015,len(dates))))
+        if t==FX:prices=1.1*np.exp(np.cumsum(rng.normal(0,.002,len(dates))))
+        op=prices*np.exp(rng.normal(0,.003,len(dates)))
+        out[t]=pd.DataFrame({"Open":op,"High":np.maximum(op,prices)*1.01,
+                    "Low":np.minimum(op,prices)*.99,"Close":prices,
+                    "Volume":rng.integers(800000,1800000,len(dates))},index=dates)
+    return out
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    source=parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--demo",action="store_true")
+    source.add_argument("--csv",type=Path)
+    source.add_argument("--yahoo",action="store_true",help="Téléchargement pour recherche personnelle; ne publie pas les prix.")
+    parser.add_argument("--start",type=date.fromisoformat,default=date(2021,1,1))
+    parser.add_argument("--end",type=date.fromisoformat,default=date(2025,12,31))
+    parser.add_argument("--scores",type=Path,help="Archives point-in-time fondamentaux/consensus JSON")
+    parser.add_argument("--output",type=Path,default=Path("backtest_result.json"))
+    args=parser.parse_args()
+    universe=config.WATCHLIST
+    if args.demo:hist=synthetic_data(universe,args.start,args.end)
+    elif args.csv:hist=read_csvs(args.csv,required_assets(universe))
+    else:hist=download_history(universe,args.start,args.end)
+    result=replay(hist,universe,args.start,args.end,load_archives(args.scores),args.demo)
+    args.output.write_text(json.dumps(result,indent=2,ensure_ascii=False,allow_nan=False))
+    print(json.dumps({k:v for k,v in result.items() if k!="limitations"},indent=2,ensure_ascii=False,allow_nan=False))
+
+if __name__=="__main__":main()

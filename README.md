@@ -76,3 +76,70 @@ et contenant déjà des transactions requiert une migration, jamais une remise �
   données fondamentales datées, comparatifs de rendement en EUR,
   une véritable validation hors échantillon et un historique suffisant.
 - Le test de 3 mois demeure un premier test, pas une preuve de performance.
+
+## Backtest exploratoire (isolé du portefeuille)
+
+```bash
+python backtest.py --demo --start 2021-01-01 --end 2025-12-31
+python backtest.py --yahoo --start 2021-01-01 --end 2025-12-31
+```
+
+La première commande utilise uniquement des données générées. La seconde
+télécharge les prix pour une recherche personnelle (vérifier les droits de
+Yahoo / yfinance). Le calcul réel exige **tous** les historiques et benchmarks ;
+il échoue sans produire de résultat si le téléchargement est incomplet. Les
+cours ne sont pas publiés. Le rapport JSON contient uniquement les agrégats :
+rendement total et annualisé, drawdown, frais, transactions clôturées, exposition
+moyenne, performances annuelles et comparatifs indiciels EUR.
+
+**Le diagnostic par défaut n'est pas le backtest de la stratégie combinée.**
+Il utilise, sur les actions et ETF, technique 70 % et momentum relatif 30 %
+pour tester les seules données historiques disponibles. Il ne réutilise jamais les
+fondamentaux ou objectifs de cours d'aujourd'hui dans le passé.
+Pour tester les pondérations V3 actions 35/35/15/15, il faut ajouter
+`--scores archives.json`, avec des notes datées telles qu'elles étaient
+effectivement connaissables à cette date, par exemple (format fictif) :
+
+```json
+[{"ticker":"EXEMPLE.PA","available_date":"2022-01-14",
+  "fundamental":70,"consensus":65,"source":"historique autorisé"}]
+```
+
+Une note future, manquante ou âgée de plus de 30 jours n'est jamais utilisée.
+L'option `--csv dossier` accepte aussi des fichiers CSV issus d'une source
+autorisée, nommés par symbole (ex. AAPL.csv, EURUSD=X.csv), avec colonnes
+Date, Open, High, Low, Close, Volume et des prix ajustés cohérents.
+
+Le test 2021–2025 est fixé avant examen des résultats : pas de réglage a
+posteriori. L'univers actuel génère un biais de survivance. Les unités ajustées
+ne sont pas des prix effectivement exécutables et les frais/spreads/dividendes,
+calendriers et change restent des simplifications. Les benchmarks sont des
+proxies buy-and-hold 100 % investis, sans frais. Le backtest simule des stops
+avec des bougies journalières, ne prédit pas les rendements futurs, n'engage
+aucun argent et ne met pas à jour le portefeuille ni le site.
+
+### Fiches des titres et décisions
+Les onglets Lundi et Titres ouvrent une fiche (nom, ISIN, activité, source,
+score, motif enregistré et critères techniques chiffrés à la date du plan).
+Les ordres hebdomadaires restent visibles après la simulation du lundi.
+Le graphique est en bougies hebdomadaires indexées base 100 avec MM20/MM40.
+Il ne publie par défaut **aucune série historique réelle** : les droits
+de republication de la source doivent d'abord être vérifiés. Le mode démo
+isolé affiche les séries synthétiques. Le rapport réel propose un lien
+vers le graphique externe. L'export intégré est prévu via
+`NICO_ALLOW_CHART_PUBLICATION=1` uniquement après validation des droits.
+
+### Entrée progressive et contexte macro
+Le portefeuille de départ contient 20 000 EUR en espèces, aucune position.
+Premier achat : au maximum un, puis au plus deux par semaine (et seulement
+si les scores, la tendance, les limites de risque et la trésorerie le permettent).
+Pour chaque titre, son indice/proxy de référence est filtré : sous MM40
+ou données manquantes, aucune entrée ; tendance mixte, un achat au plus
+dans la semaine ; tendance haussière, jusqu'à deux si macro favorable.
+Les ventes et stops restent indépendants de ces restrictions.
+La macro est une **saisie manuelle sourcée**, à valider chaque samedi
+(`macro_context.json` : date ISO, status favorable/neutre/défavorable,
+source HTTPS, summary). Absente, périmée ou neutre : un seul achat maximum ;
+défavorable : zéro. Aucune actualité n'est inventée et aucune API macro
+automatique n'est encore intégrée. Le backtest utilise le mode prudent
+sans archive macro, donc au plus un achat par semaine.

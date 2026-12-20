@@ -1,6 +1,9 @@
 """Scanner hebdomadaire, sans placement d'ordre réel."""
 from datetime import date
 import sys
+import os
+import json
+from pathlib import Path
 import config, data, indicators, scoring
 
 DEMO_FRIDAY = date(2026, 12, 18)
@@ -54,12 +57,44 @@ def analyse(ticker, demo=False, i=0, execution=False, cutoff=None):
     f = {**f, "price_eur": f["price"]*fx, "atr_eur": f["atr"]*fx}
     return {"ticker":ticker,"f":f,"tech":tech,"fund":fund,"cons":co,"momentum":mom,
             "score":score,"trend_ok":bool(scoring.trend_ok(f)),"etf":etf,"currency":expected,
-            "fx":fx,"benchmark":bench,"consensus_source":("Non applicable" if etf else source),
+            "fx":fx,"benchmark":bench,"regime":market_regime(bf),"chart":indicators.weekly_chart(hist,cutoff) if demo or os.environ.get("NICO_ALLOW_CHART_PUBLICATION")=="1" else [],"consensus_source":("Non applicable" if etf else source),
             "consensus_date":(None if etf else source_date),"cutoff":cutoff.isoformat()}
 
 def scan(demo=False, cutoff=None):
     rows = [r for i,t in enumerate(config.WATCHLIST) if (r:=analyse(t,demo,i,cutoff=cutoff))]
     return sorted(rows, key=lambda r: r["score"] if r["score"] is not None else -1, reverse=True)
+
+def market_regime(f):
+    """Filtre de prix de l'indice, pas une prédiction macro-économique."""
+    if not f or not all(scoring.valid(f.get(k)) for k in ("price","sma20","sma40")):
+        return "indisponible"
+    if f["price"] < f["sma40"]:
+        return "défavorable"
+    if f["price"] > f["sma20"] > f["sma40"]:
+        return "favorable"
+    return "mixte"
+
+def macro_context(available_day,path="macro_context.json"):
+    """Overlay manuel, sourcé et daté. Jamais de contexte inventé."""
+    try:
+        row=json.loads(Path(path).read_text())
+        age=(available_day-date.fromisoformat(row["date"])).days
+        if not (0<=age<=7 and row["status"] in ("favorable","neutre","défavorable")
+                and row["source"].startswith("https://") and row["summary"].strip()):
+            raise ValueError()
+        return {k:row[k] for k in ("date","status","source","summary")}
+    except (OSError,ValueError,TypeError,KeyError,AttributeError):
+        return {"status":"non renseigné","summary":"Pas d’analyse macro sourcée et récente : prudence."}
+
+def entry_policy(ranked,macro):
+    """Filtre régional + budget de nouveaux achats. Les sorties restent libres."""
+    eligible=[r for r in ranked if r.get("regime") in ("favorable","mixte")]
+    status=macro.get("status")
+    if status=="défavorable": return [],0
+    cap=config.MAX_NEW_PER_WEEK if status=="favorable" else 1
+    # Une zone mixte ne peut pas justifier une deuxième entrée.
+    if not any(r.get("regime")=="favorable" for r in eligible):cap=min(cap,1)
+    return eligible,cap
 
 def build_portfolio(ranked):
     # La sélection est une liste de candidats, non une obligation d'investir.

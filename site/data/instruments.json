@@ -1,0 +1,162 @@
+{
+  "AAPL": {
+    "name": "Apple Inc.",
+    "isin": "US0378331005",
+    "market": "Nasdaq",
+    "currency": "USD",
+    "description": "Conçoit des appareils électroniques, notamment l’iPhone, le Mac et l’iPad. Développe également des services numériques et logiciels.",
+    "source": "https://bdif.amf-france.org/back/api/v1/documents/2023/CP.23.900735/108C8E658858750F2E3D5788B2FA0BA78F49302E1D9EDCE484F4B5CCFE4908DD.pdf"
+  },
+  "MSFT": {
+    "name": "Microsoft Corporation",
+    "isin": "US5949181045",
+    "market": "Nasdaq",
+    "currency": "USD",
+    "description": "Éditeur de logiciels professionnels et grand public (Microsoft 365, Windows). Fournit des services cloud et des outils d’intelligence artificielle avec Azure.",
+    "source": "https://bdif.amf-france.org/back/api/v1/documents/2023/CP.23.900735/108C8E658858750F2E3D5788B2FA0BA78F49302E1D9EDCE484F4B5CCFE4908DD.pdf"
+  },
+  "NVDA": {
+    "name": "NVIDIA Corporation",
+    "isin": "US67066G1040",
+    "market": "Nasdaq",
+    "currency": "USD",
+    "description": "Conçoit des processeurs graphiques et des accélérateurs spécialisés. Ses produits servent notamment aux centres de données, à l’intelligence artificielle et au jeu vidéo.",
+    "source": "https://www.borsaitaliana.it/secder-listing/2026-01526-OFFICIAL_LISTING_DOCUMENTATION-MjAyNi0wMTUyNk9GRklDSUFMX0xJU1RJTkdfRE9DVU1FTlRBVElPTm51bGwxNzc1MDMxMTU1Mjky.pdf"
+  },
+  "GOOGL": {
+    "name": "Alphabet Inc. — actions de classe A",
+    "isin": "US02079K3059",
+    "market": "Nasdaq",
+    "currency": "USD",
+    "description": "Maison mère de Google : recherche, publicité, YouTube, services cloud et autres projets technologiques.",
+    "source": "https://www.borsaitaliana.it/secder-listing/2026-01526-OFFICIAL_LISTING_DOCUMENTATION-MjAyNi0wMTUyNk9GRklDSUFMX0xJU1RJTkdfRE9DVU1FTlRBVElPTm51bGwxNzc1MDMxMTU1Mjky.pdf"
+  },
+  "AMZN": {
+    "name": "Amazon.com, Inc.",
+    "isin": "US0231351067",
+    "market": "Nasdaq",
+    "currency": "USD",
+    "description": "Commerce en ligne et services logistiques à grande échelle. Exploite aussi AWS, une plateforme de services informatiques cloud.",
+    "source": "https://www.borsaitaliana.it/secder-listing/2026-01526-OFFICIAL_LISTING_DOCUMENTATION-MjAyNi0wMTUyNk9GRklDSUFMX0xJU1RJTkdfRE9DVU1FTlRBVElPTm51bGwxNzc1MDMxMTU1Mjky.pdf"
+  },
+  "JNJ": {
+    "name": "Johnson & Johnson",
+    "isin": "US4781601046",
+    "market": "NYSE",
+    "currency": "USD",
+    "description": "Groupe de santé spécialisé dans les médicaments innovants et les technologies médicales. Développe notamment des traitements et dispositifs pour les professionnels de santé.",
+    "source": "https://www.sec.gov/Archives/edgar/data/1618627/000119312526438857/xslFormNPORT-P_X01/primary_doc.xml"
+  },
+  "V": {
+    "name": "Visa Inc. — actions de classe A",
+    "isin": "US92826C8394",
+    "market": "NYSE",
+    "currency": "USD",
+    "description": "Exploite un réseau mondial de paiements électroniques. Relie établissements financiers, commerçants et consommateurs pour faciliter les transactions.",
+    "source": "https://www.sec.gov/Archives/edgar/data/745467/000094040026047444/primary_doc.xml"
+  },
+  "COST": {
+    "name": "Costco Wholesale Corporation",
+    "isin": "US22160K1051",
+    "market": "Nasdaq",
+    "currency": "USD",
+    "description": "Exploite des magasins-entrepôts à adhésion payante, proposant une sélection de produits alimentaires et non alimentaires à prix compétitifs.",
+    "source": "https://www.sec.gov/Archives/edgar/data/745467/000094040026047444/primary_doc.xml"
+  },
+  "ASML.AS": {
+    "name": "ASML Holding N.V.",
+    "isin": "NL0010273215",
+    "market": "Euronext Amsterdam",
+    "currency": "EUR",
+    "description": "Fabrique des systèmes de lithographie utilisés dans la production de semi-conducteurs. Fournit notamment des équipements EUV aux fabricants de puces.",
+    "source": "https://live.euronext.com/en/popout-page/getIndexComposition/NL0012731905-XAMS"
+  },
+  "MC.PA": {
+    "name": "LVMH Moët Hennessy Louis Vuitton SE",
+    "isin": "FR0000121014",
+    "market": "Euronext Paris",
+    "currency": "EUR",
+    "description": "Groupe mondial du luxe regroupant des maisons de mode, maroquinerie, joaillerie, parfums, vins et spiritueux et distribution sélective.",
+    "source": "https://live.euronext.com/en/popout-page/getIndexComposition/NL0012731905-XAMS"
+  },
+  "OR.PA": {
+    "name": "L’Oréal SA",
+    "isin": "FR0000120321",
+    "market": "Euronext Paris",
+    "currency": "EUR",
+    "description": "Groupe spécialisé dans les produits de beauté : soins de la peau, cheveux, maquillage et parfums. Commercialise ses marques dans plusieurs circuits de distribution.",
+    "source": "https://live.euronext.com/en/popout-page/getIndexComposition/NL0012731905-XAMS"
+  },
+  "SAP.DE": {
+    "name": "SAP SE",
+    "isin": "DE0007164600",
+    "market": "Xetra",
+    "currency": "EUR",
+    "description": "Développe des logiciels de gestion d’entreprise, notamment ERP, finance, achats et ressources humaines. Propose des solutions cloud associées.",
+    "source": "https://live.deutsche-boerse.com/aktie/sap-se?lang=en"
+  },
+  "SU.PA": {
+    "name": "Schneider Electric SE",
+    "isin": "FR0000121972",
+    "market": "Euronext Paris",
+    "currency": "EUR",
+    "description": "Fournit des équipements et logiciels de gestion de l’énergie et d’automatisation industrielle. Intervient dans les bâtiments, infrastructures et centres de données.",
+    "source": "https://live.euronext.com/en/popout-page/getIndexComposition/NLIX00007442-XAMS"
+  },
+  "AIR.PA": {
+    "name": "Airbus SE",
+    "isin": "NL0000235190",
+    "market": "Euronext Paris",
+    "currency": "EUR",
+    "description": "Conçoit et fabrique des avions commerciaux, des hélicoptères et des systèmes de défense et spatiaux.",
+    "source": "https://live.euronext.com/en/popout-page/getIndexComposition/NL0012731905-XAMS"
+  },
+  "ABI.BR": {
+    "name": "Anheuser-Busch InBev SA/NV",
+    "isin": "BE0974293251",
+    "market": "Euronext Bruxelles",
+    "currency": "EUR",
+    "description": "Groupe brassicole international. Produit et distribue des marques de bière et d’autres boissons sur de nombreux marchés.",
+    "source": "https://live.euronext.com/en/popout-page/getIndexComposition/NL0012731905-XAMS"
+  },
+  "UCB.BR": {
+    "name": "UCB SA",
+    "isin": "BE0003739530",
+    "market": "Euronext Bruxelles",
+    "currency": "EUR",
+    "description": "Entreprise biopharmaceutique spécialisée notamment dans les maladies neurologiques et immunologiques. Développe et commercialise des traitements innovants.",
+    "source": "https://www.ucb.com/investors/shareholders"
+  },
+  "IWDA.AS": {
+    "name": "iShares Core MSCI World UCITS ETF USD Acc",
+    "isin": "IE00B4L5Y983",
+    "market": "Euronext Amsterdam",
+    "currency": "EUR",
+    "description": "ETF capitalisant répliquant l’indice MSCI World, composé de grandes et moyennes entreprises de marchés développés. Ce n’est pas une société opérationnelle.",
+    "source": "https://www.ishares.com/uk/professionals/en/products/251882/ishares-msci-world-ucits-etf-acc-fund"
+  },
+  "EUNL.DE": {
+    "name": "iShares Core MSCI World UCITS ETF USD Acc",
+    "isin": "IE00B4L5Y983",
+    "market": "Xetra",
+    "currency": "EUR",
+    "description": "Même part du fonds MSCI World que IWDA.AS, cotée sur une autre place. Exposition aux actions de marchés développés.",
+    "source": "https://www.ishares.com/uk/professionals/en/products/251882/ishares-msci-world-ucits-etf-acc-fund"
+  },
+  "VWCE.DE": {
+    "name": "Vanguard FTSE All-World UCITS ETF USD Acc",
+    "isin": "IE00BK5BQT80",
+    "market": "Xetra",
+    "currency": "EUR",
+    "description": "ETF capitalisant répliquant le FTSE All-World, couvrant des entreprises de pays développés et émergents.",
+    "source": "https://www.fr.vanguard/professionnel/produits/etf/action/9679/vanguard-ftse-all-world-ucits-etf-usd-accumulating"
+  },
+  "CSPX.AS": {
+    "name": "iShares Core S&P 500 UCITS ETF USD Acc",
+    "isin": "IE00B5BMR087",
+    "market": "Euronext Amsterdam",
+    "currency": "EUR",
+    "description": "ETF capitalisant visant à reproduire le S&P 500, indice de grandes entreprises américaines.",
+    "source": "https://www.ishares.com/uk/individual/en/products/253743/cspx"
+  }
+}

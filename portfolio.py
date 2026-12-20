@@ -36,7 +36,7 @@ def equity(state,prices):
 def risk_used(state, prices):
     return sum(p["qty"]*max(0, (prices[t] if valid_price(prices.get(t)) else p.get("last_price",p["entry"]))-p["stop"]) for t,p in state["positions"].items())
 
-def plan_orders(state,picks,prices,ranked=None):
+def plan_orders(state,picks,prices,ranked=None,entry_limit=None):
     """Les ventes nécessitent un signal de sortie, pas simplement un rang moins élevé."""
     orders=[]
     lookup={r["ticker"]:r for r in (ranked or picks)}
@@ -47,7 +47,7 @@ def plan_orders(state,picks,prices,ranked=None):
         if px<=pos["stop"]:
             why="stop-loss"
         elif r and r.get("score") is not None and (r["score"]<config.EXIT_SCORE or r["f"]["price"]<r["f"]["sma40"]):
-            why="tendance hebdomadaire dégradée / score faible"
+            why=" et ".join(x for x,ok in (("score inférieur à "+str(config.EXIT_SCORE),r["score"]<config.EXIT_SCORE),("cours sous la MM40",r["f"]["price"]<r["f"]["sma40"])) if ok)
         else: continue
         orders.append({"side":"SELL","ticker":t,"qty":pos["qty"],"why":why})
     if any(not valid_price(prices.get(t)) for t in state["positions"]): return orders
@@ -58,18 +58,23 @@ def plan_orders(state,picks,prices,ranked=None):
     cash=state["cash"]+sum(prices[o["ticker"]]*o["qty"]*(1-FEE) for o in orders)
     room=config.MAX_POSITIONS-len(retained)
     risk=risk_used({"positions":retained},prices)
+    # La limite vaut même en l’absence de contexte explicite.
+    budget=max(0,min(config.MAX_NEW_PER_WEEK,entry_limit if entry_limit is not None else 1))
+    if not state["trades"]: budget=min(budget,config.FIRST_ENTRY_MAX)
     for p in picks:
         t=p["ticker"]
-        if room<=0: break
+        if room<=0 or budget<=0: break
         if t in state["positions"]: continue  # ni double achat ni rachat immédiat après stop
+        if p.get("regime")=="mixte" and any(o["side"]=="BUY" for o in orders): continue
+        if any(o["side"]=="BUY" and o.get("regime")=="mixte" for o in orders): continue
         px=p["f"]["price_eur"]; distance=config.STOP_ATR_MULT*p["f"]["atr_eur"]
         if not valid_price(px) or not 0<distance<px: continue
         alloc=min(config.MAX_LINE_EUR,p["alloc"],cash-eq*config.MIN_CASH)
         qty=min(int(max(0,alloc)//(px*(1+FEE))),int(config.MAX_RISK_EUR//distance),int(max(0,config.MAX_TOTAL_RISK_EUR-risk)//distance))
         if qty<=0: continue
         orders.append({"side":"BUY","ticker":t,"qty":qty,"stop":px-distance,"risk_distance":distance,
-                       "why":f"score {p['score']:.0f}","reference_price":px})
-        room-=1;cash-=qty*px*(1+FEE);risk+=qty*distance
+                       "why":f"score {p['score']:.0f} ; tendance et filtres d’entrée validés","regime":p.get("regime"),"reference_price":px})
+        room-=1;budget-=1;cash-=qty*px*(1+FEE);risk+=qty*distance
     return orders
 
 def execute(state,orders,prices,day=None):

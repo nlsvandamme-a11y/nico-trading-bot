@@ -6,3 +6,5 @@ rapport.md
 plan_demo.json
 site/data/latest_demo.json
 *.tmp
+
+backtest_result.json

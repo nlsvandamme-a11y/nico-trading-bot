@@ -62,3 +62,25 @@ def technical_features(df, cutoff=None):
         "volume_ratio": float(w["Volume"].iloc[-1] / w["Volume"].iloc[-21:-1].mean()) if w["Volume"].iloc[-21:-1].mean()>0 else 0.0,
     }
     return feats if last > 0 and all(math.isfinite(v) for v in feats.values()) else None
+
+def weekly_chart(df, cutoff, count=36):
+    """Série indexée (base 100 à la première clôture affichée).
+    Moyennes calculées avant la découpe; aucune bougie postérieure au signal.
+    """
+    w=weekly_bars(df,cutoff)
+    if w is None or len(w)<40 or w.index[-1].date()!=cutoff:
+        return []
+    w=w.copy()
+    w["mm20"]=sma(w.Close,20)
+    w["mm40"]=sma(w.Close,40)
+    w=w.tail(count)
+    base=float(w.Close.iloc[0])
+    if not math.isfinite(base) or base<=0:return []
+    out=[]
+    for stamp,r in w.iterrows():
+        item={"date":stamp.date().isoformat()}
+        for name,col in (("open","Open"),("high","High"),("low","Low"),("close","Close"),("mm20","mm20"),("mm40","mm40")):
+            value=float(r[col])
+            item[name]=round(value/base*100,4) if math.isfinite(value) else None
+        out.append(item)
+    return out

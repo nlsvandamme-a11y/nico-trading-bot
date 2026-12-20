@@ -1,11 +1,25 @@
 """Publication d'un rapport de simulation ; les données fictives restent isolées."""
 import json
+import os
 import pathlib
 from datetime import datetime, timezone
 import config
 import portfolio as pf
 
+def details(r, include_chart=False):
+    f=r["f"]
+    return {
+        "cutoff":r.get("cutoff"),"price_local":f.get("price"),"sma20":f.get("sma20"),
+        "sma40":f.get("sma40"),"rsi":f.get("rsi"),"macd_hist":f.get("macd_hist"),
+        "volume_ratio":f.get("volume_ratio"),"high20":f.get("high20"),"atr":f.get("atr"),
+        "perf_3m":f.get("perf_3m"),"perf_6m":f.get("perf_6m"),"benchmark":r.get("benchmark"),
+        "chart":r.get("chart",[]) if include_chart else [],
+        "chart_status":"available" if include_chart and r.get("chart") else "not_published",
+    }
+
 def publish(state,plan,prices,demo=False):
+    # La série dérivée est optionnelle sur le site public jusqu'à validation des droits.
+    include_chart=demo or os.environ.get("NICO_ALLOW_CHART_PUBLICATION")=="1"
     eq=pf.equity(state,prices)
     positions=[]
     for t,p in state["positions"].items():
@@ -18,13 +32,17 @@ def publish(state,plan,prices,demo=False):
          "cutoff":plan["cutoff"],"demo":demo,"capital":config.CAPITAL,
          "portfolio":{"equity":round(eq,2),"cash":round(state["cash"],2),
                       "perf":eq/config.CAPITAL-1,"positions":positions,"curve":state["equity"],"stats":pf.stats(state)},
-         "orders":plan["pending"],"ranking":[{"ticker":r["ticker"],"score":r["score"],"tech":r["tech"],
+         "macro":plan.get("macro"),"entry_limit":plan.get("entry_limit"),
+         "orders":plan["pending"],"decisions":plan.get("orders",plan["pending"]),
+         "executions":[t for t in state["trades"] if t["date"]>plan["cutoff"]], "ranking":[{"ticker":r["ticker"],"score":r["score"],"tech":r["tech"],
              "fund":r["fund"],"cons":r["cons"],"momentum":r["momentum"],"price":r["f"]["price_eur"],
              "etf":r["etf"],"currency":r["currency"],"consensus_source":r["consensus_source"],
-             "consensus_date":r["consensus_date"],"trend_ok":r["trend_ok"]} for r in plan["ranked"]],
+             "consensus_date":r["consensus_date"],"trend_ok":r["trend_ok"],"regime":r.get("regime"),"analysis":details(r,include_chart)} for r in plan["ranked"]],
          "rules":{"max_positions":config.MAX_POSITIONS,"max_weight":config.MAX_WEIGHT,"max_line_eur":config.MAX_LINE_EUR,
              "max_risk_eur":config.MAX_RISK_EUR,"max_total_risk_eur":config.MAX_TOTAL_RISK_EUR,
              "min_cash":config.MIN_CASH,"stop_atr":config.STOP_ATR_MULT,"min_score":config.MIN_SCORE,
-             "dd_stop":config.DD_STOP,"objective":config.TARGET_ANNUAL}}
+             "dd_stop":config.DD_STOP,"objective":config.TARGET_ANNUAL,"exit_score":config.EXIT_SCORE,
+             "max_new_per_week":config.MAX_NEW_PER_WEEK,"first_entry_max":config.FIRST_ENTRY_MAX,
+             "weights":config.WEIGHTS,"etf_weights":config.ETF_WEIGHTS,"fee":config.FEE}}
     dest=pathlib.Path("site/data");dest.mkdir(parents=True,exist_ok=True)
     (dest/("latest_demo.json" if demo else "latest.json")).write_text(json.dumps(out,indent=1,allow_nan=False))
