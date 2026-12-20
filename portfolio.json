@@ -3,5 +3,7 @@
   "positions": {},
   "trades": [],
   "equity": [],
-  "peak": 20000.0
+  "peak": 20000.0,
+  "currency": "EUR",
+  "processed": []
 }
