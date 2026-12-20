@@ -43,7 +43,11 @@ def main():
             assert page.get_by_text("ISIN · US02079K3059").is_visible()
             assert page.locator("svg.detail-chart").is_visible()
             assert page.locator(".reason").count()==9
-            assert page.locator("svg .target-line").is_visible()
+            # Une ligne SVG horizontale a un rectangle géométrique de hauteur zéro :
+            # Playwright is_visible() peut donc être faux même si le trait est peint.
+            line=page.locator("svg .target-line")
+            assert line.count()==1
+            assert line.evaluate("(el) => el.getTotalLength() > 0 && getComputedStyle(el).stroke !== 'none' && Number(el.getAttribute('y1')) > 0 && Number(el.getAttribute('y1')) < 210")
             assert not page.evaluate("document.documentElement.scrollWidth>innerWidth")
             page.screenshot(path="mobile_demo.png",full_page=True)
             page.get_by_role("button",name="Retour",exact=False).click()
