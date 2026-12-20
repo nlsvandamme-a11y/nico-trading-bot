@@ -4,6 +4,7 @@ Usage :  python export_data.py          (donnees reelles)
          python export_data.py --demo   (donnees fictives)
 """
 import json
+import math
 import pathlib
 import sys
 from datetime import datetime
@@ -11,6 +12,17 @@ from datetime import datetime
 import config
 import portfolio as pf
 import weekend_run as wr
+
+
+def clean(x):
+    """JSON strict : NaN/inf deviennent null (le navigateur refuse NaN)."""
+    if isinstance(x, float) and not math.isfinite(x):
+        return None
+    if isinstance(x, dict):
+        return {k: clean(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [clean(v) for v in x]
+    return x
 
 
 def main(demo: bool):
@@ -43,7 +55,7 @@ def main(demo: bool):
     }
     dest = pathlib.Path("site/data")
     dest.mkdir(parents=True, exist_ok=True)
-    (dest / "latest.json").write_text(json.dumps(out, indent=1))
+    (dest / "latest.json").write_text(json.dumps(clean(out), indent=1, allow_nan=False))
     print(f"OK : {len(ranked)} titres, {len(orders)} ordres -> site/data/latest.json")
 
 

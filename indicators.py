@@ -1,4 +1,6 @@
 """Indicateurs techniques (pandas pur, sans dependance exotique)."""
+import math
+
 import numpy as np
 import pandas as pd
 
@@ -28,11 +30,14 @@ def atr(df: pd.DataFrame, n: int = 14) -> pd.Series:
 
 def technical_features(df: pd.DataFrame) -> dict | None:
     """df : colonnes Open High Low Close Volume, au moins ~220 seances."""
-    if df is None or len(df) < 210:
+    if df is None:
+        return None
+    df = df.dropna(subset=["Open", "High", "Low", "Close"])  # Yahoo renvoie parfois des lignes vides
+    if len(df) < 210:
         return None
     c = df["Close"]
     last = float(c.iloc[-1])
-    return {
+    feats = {
         "price": last,
         "sma50": float(sma(c, 50).iloc[-1]),
         "sma200": float(sma(c, 200).iloc[-1]),
@@ -43,3 +48,6 @@ def technical_features(df: pd.DataFrame) -> dict | None:
         "perf_1m": float(last / c.iloc[-21] - 1),
         "dist_high_52w": float(last / c.iloc[-252:].max() - 1),
     }
+    if not all(math.isfinite(v) for v in feats.values()):
+        return None  # donnees incompletes : on ecarte le titre plutot que d'inventer un score
+    return feats
