@@ -42,7 +42,7 @@ def atr(df, n=14):
     tr = pd.concat([df["High"] - df["Low"], (df["High"] - pc).abs(), (df["Low"] - pc).abs()], axis=1).max(axis=1)
     return tr.ewm(alpha=1/n, adjust=False, min_periods=n).mean()
 
-def technical_features(df, cutoff=None):
+def technical_features(df, cutoff=None, base_lengths=(20,)):
     cutoff = cutoff or last_closed_friday()
     w = weekly_bars(df, cutoff)
     if w is None or len(w) < 53 or w.index[-1].date() != cutoff:
@@ -62,7 +62,7 @@ def technical_features(df, cutoff=None):
         "volume_ratio": float(w["Volume"].iloc[-1] / w["Volume"].iloc[-21:-1].mean()) if w["Volume"].iloc[-21:-1].mean()>0 else 0.0,
     }
     if last<=0 or not all(math.isfinite(v) for v in feats.values()):return None
-    feats["target"]=chart_target(w)
+    feats["target"]=chart_target(w,base_lengths)
     return feats
 
 def weekly_chart(df, cutoff, count=36):
@@ -87,7 +87,7 @@ def weekly_chart(df, cutoff, count=36):
         out.append(item)
     return out
 
-def chart_target(weekly):
+def chart_target(weekly,base_lengths=(20,)):
     """Objectif chartiste déterministe, ni prévision ni objectif d'analyste.
     Résistance déjà confirmée ou projection de la hauteur d'une consolidation
     de 20 semaines. Les bougies après la clôture du signal sont interdites.
@@ -102,21 +102,26 @@ def chart_target(weekly):
     peaks=[float(h[i]) for i in range(2,len(h)-3)
            if h[i]>=max(h[i-2:i]) and h[i]>=max(h[i+1:i+3]) and h[i]>min(h[i-2:i+3])]
     overhead=min((v for v in peaks if v>last*1.005),default=None)
-    # Cassure d'une base: 20 semaines précédentes, au moins deux contacts
-    # à chaque borne (tolérance 5 % de la hauteur, contacts espacés de 3 semaines).
-    base_h=h[-21:-1];base_l=l[-21:-1]
-    top=float(max(base_h));bottom=float(min(base_l));height=top-bottom
-    def contacts(values,bound):
-        hits=[i for i,v in enumerate(values) if abs(v-bound)<=height*.05]
-        return len(hits)>=2 and hits[-1]-hits[0]>=3
-    if (height>0 and .10<=height/bottom<=.60 and top<last<=top*1.05
-            and contacts(base_h,top) and contacts(base_l,bottom)):
-        target=top+height
-        if overhead is not None:target=min(target,overhead)
-        if target>last:
-            return {"method":"Cassure de consolidation (projection de hauteur)",
-                    "target_local":target,"upside":target/last-1,
-                    "resistance":top,"support":bottom,"horizon":"4–24 semaines, hypothèse"}
+    # Cassures de bases prédéfinies. La production conserve uniquement 20 semaines.
+    # En recherche, plusieurs horizons sont permis, sans ignorer la première
+    # résistance rencontrée et sans retenir opportunément l'objectif le plus élevé.
+    projected=[]
+    for n in base_lengths:
+        if n not in (13,20,26) or len(w)<n+1:continue
+        base_h=h[-n-1:-1];base_l=l[-n-1:-1]
+        top=float(max(base_h));bottom=float(min(base_l));height=top-bottom
+        def contacts(values,bound):
+            hits=[i for i,v in enumerate(values) if abs(v-bound)<=height*.05]
+            return len(hits)>=2 and hits[-1]-hits[0]>=3
+        if (height>0 and .10<=height/bottom<=.60 and top<last<=top*1.05
+                and contacts(base_h,top) and contacts(base_l,bottom)):
+            target=top+height
+            if overhead is not None:target=min(target,overhead)
+            if target>last:
+                method="Cassure de consolidation (projection de hauteur)" if n==20 else f"Cassure de consolidation {n} semaines (projection de hauteur)"
+                projected.append({"method":method,"target_local":target,"upside":target/last-1,
+                                  "resistance":top,"support":bottom,"horizon":"4–24 semaines, hypothèse"})
+    if projected:return min(projected,key=lambda r:r["target_local"])
     if overhead is not None:
         return {"method":"Retour vers la prochaine résistance historique",
                 "target_local":overhead,"upside":overhead/last-1,
@@ -140,7 +145,7 @@ def prepare_weekly(df, end):
     tab["complete"]=w.index.to_series().diff().eq(pd.Timedelta(days=7)).rolling(52).sum().eq(52)
     return w,tab
 
-def prepared_at(prepared,cutoff):
+def prepared_at(prepared,cutoff,base_lengths=(20,),research_pullback=False):
     if prepared is None:return None
     w,table=prepared;stamp=pd.Timestamp(cutoff)
     if stamp not in table.index:return None
@@ -151,5 +156,19 @@ def prepared_at(prepared,cutoff):
     # Une projection n'est utile au rejeu d'entrée que si la tendance obligatoire
     # est déjà validée. Les sorties et le score n'utilisent pas la projection.
     trend=f["price"]>f["sma20"]>f["sma40"] and 50<=f["rsi"]<=70 and f["macd_hist"]>0
-    f["target"]=chart_target(w.loc[:stamp]) if trend else None
+    if research_pullback:
+        i=table.index.get_loc(stamp)
+        pullback=False
+        if i>0:
+            previous=table.iloc[i-1]
+            # Reprise après repli : MM20 au-dessus de MM40 et montante,
+            # clôture précédemment sous MM20, puis franchissement confirmé,
+            # RSI et histogramme MACD en amélioration. Pas de bougie future.
+            pullback=bool(previous["complete"] and
+                f["price"]>f["sma20"]>f["sma40"] and
+                f["sma20"]>previous["sma20"] and previous["price"]<=previous["sma20"] and
+                45<=f["rsi"]<=70 and f["rsi"]>previous["rsi"] and
+                f["macd_hist"]>previous["macd_hist"])
+        f["research_pullback"]=pullback
+    f["target"]=chart_target(w.loc[:stamp],base_lengths) if trend or f.get("research_pullback") else None
     return f

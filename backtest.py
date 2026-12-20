@@ -141,12 +141,16 @@ def archived_at(archives,t,cutoff):
     rows=[r for r in archives.get(t,[]) if 0<=(cutoff-r[0]).days<=30]
     return (rows[-1][1],rows[-1][2]) if rows else (None,None)
 
-def rank_at(hist,universe,cutoff,archives,prepared=None):
+def rank_at(hist,universe,cutoff,archives,prepared=None,base_lengths=(20,),research_pullback=False):
     """Aucun accès aux bougies après cutoff dans le calcul des décisions."""
     feature={}
     rows=[]
     for t in set(universe)|{wr.benchmark_ticker(t) for t in universe}:
-        feature[t]=indicators.prepared_at(prepared[t],cutoff) if prepared is not None else indicators.technical_features(hist[t],cutoff)
+        if prepared is not None or research_pullback:
+            series=prepared[t] if prepared is not None else indicators.prepare_weekly(hist[t],cutoff)
+            feature[t]=indicators.prepared_at(series,cutoff,base_lengths,research_pullback)
+        else:
+            feature[t]=indicators.technical_features(hist[t],cutoff,base_lengths)
     rates={c:fx_at(hist,t,cutoff) for c,t in {"EUR":"^FCHI","USD":"SPY"}.items()}
     for t in universe:
         f=feature[t]
@@ -155,6 +159,11 @@ def rank_at(hist,universe,cutoff,archives,prepared=None):
         if rate is None: continue
         b=feature[wr.benchmark_ticker(t)]
         tech=scoring.technical_score(f)
+        if research_pullback and f.get("research_pullback"):
+            # Pondération du scénario de reprise : 40 tendance, 20 RSI,
+            # 15 amélioration MACD, 15 reconquête MM20, 10 volume.
+            # Cette note ne remplace jamais le score opérationnel.
+            tech=max(tech,90+10*(f["volume_ratio"]>=1.2))
         mom=scoring.momentum_score(f,b)
         etf=t in config.ETF_TICKERS
         fund,cons=archived_at(archives,t,cutoff)
@@ -163,7 +172,7 @@ def rank_at(hist,universe,cutoff,archives,prepared=None):
         else:
             score=scoring.global_score(tech,fund,cons,mom)
         rows.append({"ticker":t,"f":{**f,"price_eur":f["price"]*rate,"atr_eur":f["atr"]*rate},
-                     "score":score,"fx":rate,"regime":wr.market_regime(b),"trend_ok":bool(scoring.trend_ok(f))})
+                     "score":score,"fx":rate,"regime":wr.market_regime(b),"trend_ok":bool(scoring.trend_ok(f) or (research_pullback and f.get("research_pullback")))})
     return sorted(rows,key=lambda r:(-(r["score"] if r["score"] is not None else -1),r["ticker"]))
 
 def quote_at(hist,t,session):
@@ -192,7 +201,7 @@ def benchmark_return(hist,t,dates):
     first, last = items[0][1]["open"],items[-1][1]["close"]
     return last/first-1
 
-def replay(hist,universe,start,end,archives=None,synthetic=False,weekly_cache=None,after_partial_only=False):
+def replay(hist,universe,start,end,archives=None,synthetic=False,weekly_cache=None,after_partial_only=False,optimistic_cadence=False,base_lengths=(20,),research_pullback=False):
     if start>=end: raise ValueError("Période invalide.")
     hist={t:normalize_fx(f) if t==FX else normalize(f,t) for t,f in hist.items()}
     verified_period(hist,universe,start,end)
@@ -200,7 +209,7 @@ def replay(hist,universe,start,end,archives=None,synthetic=False,weekly_cache=No
               if not weekly_cache else None)
     dates=[d.date() for d in pd.bdate_range(start,end)]
     st=pf.new_state();pending=[];planned_week=None
-    skips=0; marks=0; exposure=[]; candidate_weeks=0
+    skips=0; marks=0; exposure=[]; candidate_weeks=0; position_counts=[]
     analyzed=0;missing_full_scores=0
     filter_totals=dict.fromkeys(wr.FILTER_REASONS,0)
     planned_buys=0;weeks_with_buy_plan=0;weeks_with_unplanned_candidates=0
@@ -211,7 +220,7 @@ def replay(hist,universe,start,end,archives=None,synthetic=False,weekly_cache=No
             if weekly_cache is not None and cutoff in weekly_cache:
                 ranked=weekly_cache[cutoff]
             else:
-                ranked=rank_at(hist,universe,cutoff,archives,prepared)
+                ranked=rank_at(hist,universe,cutoff,archives,prepared,base_lengths,research_pullback)
                 if weekly_cache is not None:weekly_cache[cutoff]=ranked
             # Une ligne de l'univers manquante est signalée, jamais remplie.
             analyzed+=1
@@ -219,7 +228,8 @@ def replay(hist,universe,start,end,archives=None,synthetic=False,weekly_cache=No
             missing_full_scores+=sum(r["score"] is None for r in ranked)
             for reason,count in wr.filter_audit(ranked).items():filter_totals[reason]+=count
             prices={r["ticker"]:r["f"]["price_eur"] for r in ranked}
-            eligible,cap=wr.entry_policy(ranked,{"status":"non renseigné"})
+            # Sensibilité de cadence uniquement : ce scénario n'a pas d'archive macro.
+            eligible,cap=wr.entry_policy(ranked,{"status":"favorable" if optimistic_cadence else "non renseigné"})
             picks=wr.build_portfolio(eligible)
             candidate_weeks+=int(bool(picks))
             pending=pf.plan_orders(st,picks,prices,ranked,entry_limit=cap,day=cutoff)
@@ -244,6 +254,7 @@ def replay(hist,universe,start,end,archives=None,synthetic=False,weekly_cache=No
         marks+=int(any(t not in closes for t in st["positions"]))
         val=pf.mark(st,closes,d.isoformat())
         exposure.append(1-st["cash"]/val if val>0 else 0)
+        position_counts.append(len(st["positions"]))
     # Valorisation finale, sans liquidation théorique ni frais de sortie inventés.
     end_value=st["equity"][-1]["value"]
     stats=pf.stats(st);years=(end-start).days/365.25
@@ -273,7 +284,11 @@ def replay(hist,universe,start,end,archives=None,synthetic=False,weekly_cache=No
             "annualized_return":(end_value/config.CAPITAL)**(1/years)-1,
             "max_drawdown":stats["max_drawdown"],"closed_trades":stats["trades_clos"],"partial_exits":stats["partial_exits"],"realized_profit":stats["realized_profit"],
             "win_rate":stats["taux_reussite"],"fees_eur":round(fees,2),
-            "avg_exposure":float(np.mean(exposure)),"annual_returns":returns,
+            "avg_exposure":float(np.mean(exposure)),
+            "peak_exposure":float(max(exposure,default=0)),
+            "days_exposure_above_50_pct":float(np.mean(np.asarray(exposure)>=.5)),
+            "mean_positions":float(np.mean(position_counts)),
+            "annual_returns":returns,
             "calendar_target":config.TARGET_ANNUAL,
             "full_calendar_years":len(complete_years),
             "calendar_years_target_met":sum(returns[y]>=config.TARGET_ANNUAL for y in complete_years),
@@ -286,6 +301,9 @@ def replay(hist,universe,start,end,archives=None,synthetic=False,weekly_cache=No
             "risk_per_line_eur":config.MAX_RISK_EUR,
             "risk_total_eur":config.MAX_TOTAL_RISK_EUR,
             "trailing_after_partial_only":after_partial_only,
+            "hypothetical_two_entry_cadence":optimistic_cadence,
+            "chart_base_weeks":list(base_lengths),
+            "research_pullback_setup":research_pullback,
             "benchmarks_total_return_eur":bench,"end_cash_eur":round(st["cash"],2),
             "open_positions":len(st["positions"]),"weeks_analyzed":analyzed,
             "weeks_with_candidates":candidate_weeks,"weeks_incomplete_price_coverage":skips,
@@ -307,8 +325,9 @@ def replay(hist,universe,start,end,archives=None,synthetic=False,weekly_cache=No
 # Comparaison causale de tailles, fixée avant d'observer les résultats V6.
 # Ces paramètres temporaires concernent exclusivement le backtest séparé.
 @contextmanager
-def size_parameters(line,cap):
-    values={"MAX_LINE_EUR":line,"MAX_POSITIONS":cap,"MAX_WEIGHT":line/config.CAPITAL}
+def size_parameters(line,cap,risk_per_line=100,risk_total=400):
+    values={"MAX_LINE_EUR":line,"MAX_POSITIONS":cap,"MAX_WEIGHT":line/config.CAPITAL,
+            "MAX_RISK_EUR":risk_per_line,"MAX_TOTAL_RISK_EUR":risk_total}
     original={key:getattr(config,key) for key in values}
     try:
         for key,value in values.items():setattr(config,key,value)
@@ -316,13 +335,29 @@ def size_parameters(line,cap):
     finally:
         for key,value in original.items():setattr(config,key,value)
 
-def compare_sizes(hist,universe,start,end,archives=None,synthetic=False):
-    specs=[(1000,20,False),(2000,10,False),(2500,8,False),(4000,5,False),
-           (2000,10,True)]
-    comparisons=[];cache={}
-    for line,cap,after_partial in specs:
-        with size_parameters(line,cap):
-            result=replay(hist,universe,start,end,archives,synthetic,cache,after_partial)
+def compare_sizes(hist,universe,start,end,archives=None,synthetic=False,research=False):
+    specs=[("Référence 1 000 €",1000,20,False,100,400,False),
+           ("Taille 2 000 €",2000,10,False,100,400,False),
+           ("Taille 2 500 €",2500,8,False,100,400,False),
+           ("Taille 4 000 €",4000,5,False,100,400,False),
+           ("Taille 2 000 €, stop suiveur après objectif",2000,10,True,100,400,False)]
+    if research:
+        specs += [
+            ("Risque fictif 150/800, 2 000 €",2000,10,False,150,800,False),
+            ("Risque fictif 200/1 000, 2 500 €",2500,8,False,200,1000,False),
+            ("Cadence hypothétique 2/semaine et risque 150/800",2000,10,False,150,800,True),
+            ("Cadence 2/semaine, stop après objectif et risque 150/800",2000,10,True,150,800,True),
+        ]
+    specs=[(*spec,(20,),False) for spec in specs]
+    if research:
+        specs.append(("Bases 13/20/26, cadence hypothétique, risque 150/800",2000,10,False,150,800,True,(13,20,26),False))
+        specs.append(("Reprise après repli + bases 13/20/26, risque 150/800",2000,10,False,150,800,True,(13,20,26),True))
+    comparisons=[];caches={}
+    for label,line,cap,after_partial,per_line,total,cadence,bases,pullback in specs:
+        cache=caches.setdefault((bases,pullback),{})
+        with size_parameters(line,cap,per_line,total):
+            result=replay(hist,universe,start,end,archives,synthetic,cache,after_partial,cadence,bases,pullback)
+        if research:result["scenario"]=label
         comparisons.append(result)
     return comparisons
 
@@ -353,6 +388,7 @@ def main():
     parser.add_argument("--allow-partial",action="store_true",help="Diagnostic Yahoo uniquement : exclusions explicites, minimum 70 % et deux régions si demandées.")
     parser.add_argument("--universe",choices=["base","expanded","indices"],default="indices",help="Univers initial, V4, ou trois indices V5 (composition actuelle, biais de survivance).")
     parser.add_argument("--size-comparison",action="store_true",help="Comparer quatre budgets par ligne, puis stop suiveur après prise partielle, sans changer le moteur opérationnel.")
+    parser.add_argument("--research-comparison",action="store_true",help="Recherche uniquement : tailles, risque et cadence hypothétique, sans modification de production.")
     parser.add_argument("--scores",type=Path,help="Archives point-in-time fondamentaux/consensus JSON")
     parser.add_argument("--output",type=Path,default=Path("backtest_result.json"))
     args=parser.parse_args()
@@ -363,15 +399,18 @@ def main():
     elif args.csv:hist=read_csvs(args.csv,required_assets(universe))
     else:hist,universe,excluded=download_history(universe,args.start,args.end,args.allow_partial)
     archives=load_archives(args.scores)
-    if args.size_comparison:
-        results=compare_sizes(hist,universe,args.start,args.end,archives,args.demo)
+    if args.size_comparison or args.research_comparison:
+        results=compare_sizes(hist,universe,args.start,args.end,archives,args.demo,args.research_comparison)
         result=results[0]
         selected_metrics=("line_budget_eur","position_cap","risk_per_line_eur","risk_total_eur","trailing_after_partial_only",
                           "final_eur","net_return","annualized_return","max_drawdown","closed_trades","partial_exits","win_rate","avg_exposure",
+                          "peak_exposure","days_exposure_above_50_pct","mean_positions","hypothetical_two_entry_cadence","chart_base_weeks","research_pullback_setup",
                           "avg_entry_eur","median_holding_days_closed","max_holding_days_closed","max_holding_days_open",
                           "calendar_years_target_met","full_calendar_years","annual_returns","planned_buys","executed_buys")
-        result["size_comparison"]=[{k:r[k] for k in selected_metrics} for r in results]
-        result["limitations"].append("Comparaison exploratoire des tailles après examen du V5. Risque par ligne et cumulé inchangés ; aucune variante sélectionnée ni validée. Le cinquième scénario n'active le stop suiveur qu'après prise partielle, sans supprimer le stop initial ni les sorties de tendance.")
+        result["size_comparison"]=[{**({"scenario":r["scenario"]} if "scenario" in r else {}),**{k:r[k] for k in selected_metrics}} for r in results]
+        result["limitations"].append("Comparaison exploratoire des tailles après examen du V5. Cinq premiers scénarios à risque identique ; aucune variante sélectionnée ni validée. Le cinquième scénario n'active le stop suiveur qu'après prise partielle, sans supprimer le stop initial ni les sorties de tendance.")
+        if args.research_comparison:
+            result["limitations"].append("Scénarios 6 à 11 : budgets de risque plus élevés uniquement fictifs (150/800 ou 200/1000 EUR), et pour les quatre derniers hypothèse de deux entrées en contexte favorable. Le contexte macro historique n'est PAS connu ; la cadence est une sensibilité optimiste, pas une validation. Les deux derniers scénarios testent trois horizons de consolidation et retiennent la projection la plus proche. Le dernier ajoute une reprise confirmée après repli, avec un score technique spécifique. Les pertes peuvent dépasser le budget au gap.")
     else:
         result=replay(hist,universe,args.start,args.end,archives,args.demo)
     result["universe_mode"]=args.universe

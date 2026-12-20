@@ -24,6 +24,8 @@ class BacktestTests(unittest.TestCase):
         for f in altered.values():
             f.loc[f.index>pd.Timestamp(cutoff),["Open","High","Low","Close"]]*=10
         self.assertEqual(rows,bt.rank_at(altered,self.universe,cutoff,None))
+        self.assertEqual(bt.rank_at(self.hist,self.universe,cutoff,None,base_lengths=(13,20,26),research_pullback=True),
+                         bt.rank_at(altered,self.universe,cutoff,None,base_lengths=(13,20,26),research_pullback=True))
 
     def test_archives_strictly_point_in_time(self):
         c=date(2023,2,17)
@@ -87,6 +89,18 @@ class BacktestTests(unittest.TestCase):
         self.assertTrue(all(r["full_calendar_years"]==0 for r in rows))
         self.assertEqual(rows[0],bt.replay(self.hist,self.universe,START,END,synthetic=True))
         self.assertEqual(sum(rows[0]["filter_audit_title_weeks"].values()),rows[0]["weeks_analyzed"]*len(self.universe))
+
+    def test_research_variants_do_not_change_live_risk(self):
+        old=(config.MAX_LINE_EUR,config.MAX_POSITIONS,config.MAX_RISK_EUR,config.MAX_TOTAL_RISK_EUR)
+        rows=bt.compare_sizes(self.hist,self.universe,START,END,synthetic=True,research=True)
+        self.assertEqual(len(rows),11)
+        self.assertEqual((config.MAX_LINE_EUR,config.MAX_POSITIONS,config.MAX_RISK_EUR,config.MAX_TOTAL_RISK_EUR),old)
+        self.assertEqual([(r["risk_per_line_eur"],r["risk_total_eur"],r["hypothetical_two_entry_cadence"]) for r in rows[5:]],
+                         [(150,800,False),(200,1000,False),(150,800,True),(150,800,True),(150,800,True),(150,800,True)])
+        self.assertEqual(rows[-1]["chart_base_weeks"],[13,20,26])
+        self.assertTrue(rows[-1]["research_pullback_setup"])
+        self.assertFalse(any(r["research_pullback_setup"] for r in rows[:-1]))
+        self.assertTrue(all(0<=r["avg_exposure"]<=1 and r["peak_exposure"]>=r["avg_exposure"]-1e-10 for r in rows))
 
     def test_invalid_archive_refused(self):
         with tempfile.TemporaryDirectory() as folder:

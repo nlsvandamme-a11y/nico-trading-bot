@@ -33,6 +33,19 @@ class TargetTests(unittest.TestCase):
         t=indicators.chart_target(pd.DataFrame({"High":h,"Low":l,"Close":c}))
         self.assertAlmostEqual(t["target_local"],130)
         self.assertIn("Cassure",t["method"])
+    def test_alternative_base_requires_contacts_and_nearest_projection(self):
+        h=np.full(60,130.);l=np.full(60,95.);c=np.full(60,110.)
+        # 13 semaines de consolidation bien formée ; 20 semaines incluent
+        # une résistance plus haute, qui plafonne la projection.
+        h[46:59]=100;l[46:59]=70;c[46:59]=85
+        h[-1]=102;l[-1]=99;c[-1]=101
+        frame=pd.DataFrame({"High":h,"Low":l,"Close":c})
+        baseline=indicators.chart_target(frame)
+        alt=indicators.chart_target(frame,(13,20,26))
+        self.assertIn("13 semaines",alt["method"])
+        self.assertLessEqual(alt["target_local"],130)
+        self.assertEqual(baseline["method"],"Retour vers la prochaine résistance historique")
+
     def test_half_cost_and_runner_stop(self):
         st=pf.new_state();pf.execute(st,[order("A",8)],{"A":100},"2026-01-05")
         cost=st["positions"]["A"]["cost"];cash=st["cash"]

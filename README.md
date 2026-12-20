@@ -246,3 +246,33 @@ Pas de durée maximale ni de liquidation forcée au 31 décembre. Les performanc
 par année civile et durées de détention réelles du rejeu sont mesurées.
 Le moteur opérationnel conserve les paramètres V5 jusqu'à décision explicite.
 Les variantes ne sont ni optimisées ni validées hors échantillon.
+
+### Recherche d'une exposition plus importante (sans objectif garanti)
+
+`--research-comparison` ajoute six scénarios expérimentaux aux cinq
+comparaisons de taille : 2 000 € et risques 150 €/ligne, 800 € cumulés ;
+2 500 € et risques 200 €/ligne, 1 000 € cumulés ; puis deux sensibilités
+à une cadence favorable de deux entrées hebdomadaires (risques 150/800,
+avec et sans stop suiveur avant objectif). Ce sont des budgets théoriques,
+pas des pertes maximales garanties : gaps et variations de change peuvent
+les dépasser. La cadence favorable est hypothétique car on n'a pas
+d'archives macro point-in-time. Aucun scénario n'est activé en production.
+Le rapport mesure exposition moyenne/maximale, part des séances au-dessus
+de 50 %, taille réelle des achats, durée de détention, rendement par année
+civile et drawdown. L'objectif de 20 % reste un critère d'étude, non un
+seuil auquel optimiser les paramètres a posteriori.
+
+Le dixième scénario teste des consolidations confirmées de 13, 20 et
+26 semaines, avec le même seuil de potentiel strictement supérieur à 20 %.
+Si plusieurs projections sont possibles, la plus proche est retenue ;
+aucune résistance historique intermédiaire n'est ignorée. Cette variante
+reste exclusivement dans la recherche historique et les paramètres de
+production conservent les bases de 20 semaines.
+
+Le onzième scénario teste en plus une reprise confirmée après repli :
+MM20 ascendante au-dessus de MM40, reconquête de MM20 après clôture
+en dessous, RSI 45–70 en hausse, histogramme MACD en amélioration.
+La note technique expérimentale valorise cette reconquête et l'amélioration
+du MACD (pondérations 40/20/15/15/10). Le filtre d'objectif graphique
+strictement supérieur à 20 %, les contrôles de risque et les sorties
+sont conservés. Le scénario n'est jamais utilisé dans le scanner live.
