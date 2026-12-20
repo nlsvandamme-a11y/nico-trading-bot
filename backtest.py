@@ -44,6 +44,19 @@ def normalize(frame, name):
         raise DataError(f"Volumes invalides : {name}")
     return f
 
+def normalize_fx(frame):
+    """Le change est un fixing de référence uniquement.
+    Aucune utilisation de l'ouverture, du haut, du bas ni du volume FX."""
+    if frame is None or frame.empty or "Close" not in frame:
+        raise DataError("Fixings EUR/USD absents")
+    f=frame[["Close"]].copy()
+    f.index=pd.DatetimeIndex(f.index).tz_localize(None).normalize()
+    f=f.sort_index()
+    f["Close"]=pd.to_numeric(f["Close"],errors="coerce")
+    if f.index.has_duplicates or not np.isfinite(f.Close).all() or (f.Close<=0).any():
+        raise DataError("Fixings EUR/USD invalides")
+    return f
+
 def currency(ticker):
     return "EUR" if wr.market(ticker)=="eu" else "USD"
 
@@ -64,7 +77,7 @@ def read_csvs(folder, tickers):
         path=folder/(t+".csv")
         if not path.exists(): raise DataError(f"Fichier absent : {path.name}")
         frame=pd.read_csv(path,parse_dates=["Date"]).set_index("Date")
-        out[t]=normalize(frame,t)
+        out[t]=normalize_fx(frame) if t==FX else normalize(frame,t)
     return out
 
 def download_history(universe,start,end,allow_partial=False,fetch=None):
@@ -81,7 +94,8 @@ def download_history(universe,start,end,allow_partial=False,fetch=None):
     history={};rejected={}
     for t in required_assets(universe):
         try:
-            frame=normalize(fetch(t),t)
+            raw=fetch(t)
+            frame=normalize_fx(raw) if t==FX else normalize(raw,t)
             if frame.index[0].date()>start-timedelta(days=370) or frame.index[-1].date()<end-timedelta(days=5):
                 raise DataError("Couverture historique insuffisante")
             history[t]=frame
@@ -91,7 +105,7 @@ def download_history(universe,start,end,allow_partial=False,fetch=None):
     selected=[t for t in universe if t in history and wr.benchmark_ticker(t) in history]
     excluded={t:rejected.get(t,"Indice de référence indisponible") for t in universe if t not in selected}
     missing_refs=(set(REFERENCE.values())|{FX})-history.keys()
-    if missing_refs:raise DataError("Benchmark/change indispensable manquant : "+", ".join(sorted(missing_refs)))
+    if missing_refs:raise DataError("Benchmark/change indispensable manquant : "+str({t:rejected.get(t,"absent") for t in sorted(missing_refs)}))
     if allow_partial and (len(selected)<math.ceil(.7*len(universe)) or {wr.market(t) for t in selected}!={wr.market(t) for t in universe}):
         raise DataError("Couverture insuffisante pour un diagnostic partiel : "+str(excluded))
     return history,selected,excluded
@@ -173,7 +187,7 @@ def benchmark_return(hist,t,dates):
 
 def replay(hist,universe,start,end,archives=None,synthetic=False):
     if start>=end: raise ValueError("Période invalide.")
-    hist={t:normalize(f,t) for t,f in hist.items()}
+    hist={t:normalize_fx(f) if t==FX else normalize(f,t) for t,f in hist.items()}
     verified_period(hist,universe,start,end)
     dates=[d.date() for d in pd.bdate_range(start,end)]
     st=pf.new_state();pending=[];planned_week=None

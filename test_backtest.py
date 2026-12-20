@@ -57,6 +57,13 @@ class BacktestTests(unittest.TestCase):
         self.assertGreaterEqual(first["end_cash_eur"],0)
         self.assertEqual(set(first["benchmarks_total_return_eur"]),{"Monde","Europe","USA"})
 
+    def test_fx_uses_only_valid_reference_closes(self):
+        f=self.hist[bt.FX].copy()
+        f["High"]=0; f["Volume"]=-1
+        self.assertEqual(list(bt.normalize_fx(f).columns),["Close"])
+        f.iloc[0,f.columns.get_loc("Close")]=0
+        with self.assertRaises(bt.DataError):bt.normalize_fx(f)
+
     def test_partial_diagnostic_rejects_bad_series_explicitly(self):
         universe=["AAPL","MSFT","AMZN","ASML.AS"]
         hist=bt.synthetic_data(universe,START,END)

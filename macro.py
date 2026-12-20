@@ -10,6 +10,7 @@ import math
 from datetime import date, datetime, timedelta, timezone
 from urllib.request import Request, urlopen
 from urllib.parse import urlencode
+from concurrent.futures import ThreadPoolExecutor
 
 ECB="https://data-api.ecb.europa.eu/service/data/"
 ECB_PAGE="https://data.ecb.europa.eu/data/datasets/"
@@ -69,7 +70,11 @@ def ecb(series,day):
 
 def fred(series,day,quarterly=False):
     params=urlencode({"id":series,"cosd":(day-timedelta(days=800)).isoformat(),"coed":day.isoformat()})
-    rows=csv.DictReader(io.StringIO(request(FRED+"?"+params)))
+    try:
+        raw=request(FRED+"?"+params)
+    except Exception:
+        raw=request(FRED+"?"+urlencode({"id":series}))
+    rows=csv.DictReader(io.StringIO(raw))
     if series not in (rows.fieldnames or []):raise ValueError("CSV FRED inattendu")
     out={}
     for r in rows:
@@ -77,6 +82,26 @@ def fred(series,day,quarterly=False):
             d=date.fromisoformat(r.get("observation_date") or r["DATE"])
             out[quarter_key(d) if quarterly else d.isoformat()]=r[series]
         except (ValueError,KeyError,TypeError):continue
+    return out
+
+EUROSTAT="https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/"
+def eurostat_series(dataset,filters,day):
+    params={"lang":"EN",**filters,"sinceTimePeriod":str(day.year-1)}
+    payload=json.loads(request(EUROSTAT+dataset+"?"+urlencode(params)))
+    ids=payload["id"];sizes=payload["size"]
+    if "time" not in ids or any(n!=1 for k,n in zip(ids,sizes) if k!="time"):
+        raise ValueError("Plusieurs séries Eurostat au lieu d'une")
+    # Vérifier que les dimensions demandées ont bien été respectées.
+    for k,v in filters.items():
+        categories=payload["dimension"][k]["category"]["index"]
+        if set(categories)!={v}:raise ValueError("Filtre Eurostat inattendu")
+    index=payload["dimension"]["time"]["category"]["index"]
+    if isinstance(index,list):index={k:i for i,k in enumerate(index)}
+    values=payload["value"]
+    out={}
+    for key,i in index.items():
+        value=values.get(str(i)) if isinstance(values,dict) else values[i]
+        if value is not None:out[key]=value
     return out
 
 SPECS={
@@ -95,11 +120,30 @@ def load_series(key,day):
     if key=="us_unemployment":return bls("LNS14000000")
     if key=="us_rate":return fred("DFF",day)
     if key=="us_growth":return fred("GDPC1",day,quarterly=True)
-    spec=SPECS[key];return ecb(spec[3].rsplit("/",1)[1],day)
+    spec=SPECS[key]
+    # Eurostat direct : seconde route indépendante de l'API BCE.
+    alternative={
+        "eu_inflation":("prc_hicp_minr",{"freq":"M","geo":"EA21","coicop18":"TOTAL","unit":"RCH_A"}),
+        "eu_unemployment":("une_rt_m",{"freq":"M","geo":"EA21","sex":"T","age":"Y15-74","s_adj":"SA","unit":"PC_ACT"}),
+        "eu_growth":("namq_10_gdp",{"freq":"Q","geo":"EA21","na_item":"B1GQ","s_adj":"SCA","unit":"CLV_PCH_SM"}),
+    }
+    try:
+        if key=="eu_rate":
+            raw=fred("ECBDFR",day)
+            if raw:return raw,"BCE via FRED","https://fred.stlouisfed.org/series/ECBDFR"
+        else:
+            dataset,filters=alternative[key]
+            raw=eurostat_series(dataset,filters,day)
+            if raw:return raw,"Eurostat","https://ec.europa.eu/eurostat/databrowser/view/"+dataset+"/default/table"
+    except Exception:
+        pass
+    return ecb(spec[3].rsplit("/",1)[1],day)
 
 def measure(key,raw,day):
     region,label,source,url,kind=SPECS[key]
     base={"key":key,"region":region,"label":label,"source":source,"url":url,"unit":"%"}
+    if isinstance(raw,tuple):
+        raw,base["source"],base["url"]=raw
     s=series_clean(raw,day)
     if not s:return {**base,"available":False,"reason":"Aucune observation exploitable"}
     latest=max(s,key=period_end)
@@ -167,13 +211,14 @@ def context(day,fetch=load_series):
     # Un appel historique pourrait réutiliser une révision future. Interdit en production.
     if day!=datetime.now(timezone.utc).date() and fetch is load_series:
         return {"status":"non renseigné","summary":"Instantané du jour uniquement ; aucune reconstitution rétroactive."}
-    rows=[]
-    for key in SPECS:
-        try:rows.append(measure(key,fetch(key,day),day))
+    def read(key):
+        try:return measure(key,fetch(key,day),day)
         except Exception as exc:
             region,label,source,url,_=SPECS[key]
-            rows.append({"key":key,"region":region,"label":label,"source":source,"url":url,"available":False,
-                         "reason":"Source indisponible ("+type(exc).__name__+")"})
+            return {"key":key,"region":region,"label":label,"source":source,"url":url,"available":False,
+                    "reason":"Source indisponible ("+type(exc).__name__+")"}
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        rows=list(executor.map(read,SPECS))
     status,regions=classify(rows)
     count=sum(bool(r.get("available")) for r in rows)
     return {"date":day.isoformat(),"status":status,"source":"https://data.ecb.europa.eu/",

@@ -1,6 +1,7 @@
 import unittest
 from datetime import date
 import macro
+from unittest.mock import patch
 
 DAY=date(2026,12,19)
 def fixture(key,day):
@@ -41,6 +42,20 @@ class MacroTests(unittest.TestCase):
         self.assertEqual(r["period"],"2026-11")
         self.assertFalse(macro.measure("eu_inflation",{"2026-01":2,"2026-04":2},DAY)["available"])
         self.assertFalse(macro.measure("eu_inflation",{"2026-10":2,"2026-11":2},DAY)["available"])
+    def test_eurostat_single_series_parser_and_attribution(self):
+        import json
+        payload={"id":["geo","time"],"size":[1,2],"dimension":{
+            "geo":{"category":{"index":{"EA21":0}}},"time":{"category":{"index":{"2026-08":0,"2026-11":1}}}},
+            "value":{"0":2.4,"1":2.1}}
+        with patch("macro.request",return_value=json.dumps(payload)):
+            raw=macro.eurostat_series("test",{"geo":"EA21"},DAY)
+            self.assertEqual(raw,{"2026-08":2.4,"2026-11":2.1})
+        r=macro.measure("eu_inflation",(raw,"Eurostat","https://ec.europa.eu"),DAY)
+        self.assertEqual(r["source"],"Eurostat")
+        payload["size"][0]=2
+        with patch("macro.request",return_value=json.dumps(payload)),self.assertRaises(ValueError):
+            macro.eurostat_series("test",{"geo":"EA21"},DAY)
+
     def test_historical_current_api_not_used(self):
         self.assertEqual(macro.context(date(2000,1,1))["status"],"non renseigné")
 
