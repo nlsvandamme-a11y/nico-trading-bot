@@ -3,13 +3,14 @@ name: NICO TRADING BOT
 on:
   schedule:
     - cron: "0 7 * * 6"    # samedi 07:00 UTC : analyse du week-end
-    - cron: "0 22 * * 1"   # lundi 22:00 UTC : execution des ordres a l'ouverture de lundi (lancement apres la cloture US)
+    - cron: "30 9 * * 1"   # lundi 09:30 UTC : ordres sur les titres europeens, a l'ouverture du matin
+    - cron: "0 15 * * 1"   # lundi 15:00 UTC : ordres sur les titres americains, a l'ouverture de Wall Street
   workflow_dispatch:
     inputs:
       mode:
-        description: "weekend (analyse) ou monday (execution des ordres)"
+        description: "weekend (analyse), monday-eu ou monday-us (execution des ordres)"
         type: choice
-        options: [weekend, monday]
+        options: [weekend, monday-eu, monday-us]
         default: weekend
 
 concurrency:
@@ -33,7 +34,8 @@ jobs:
           INPUT_MODE: ${{ github.event.inputs.mode }}
           SCHEDULE: ${{ github.event.schedule }}
         run: |
-          if [ "$SCHEDULE" = "0 22 * * 1" ]; then MODE=monday
+          if [ "$SCHEDULE" = "30 9 * * 1" ]; then MODE=monday-eu
+          elif [ "$SCHEDULE" = "0 15 * * 1" ]; then MODE=monday-us
           elif [ -n "$INPUT_MODE" ]; then MODE="$INPUT_MODE"
           else MODE=weekend; fi
           python run.py "$MODE"
