@@ -1,0 +1,28 @@
+name: Recherche V8 (simulation)
+on:
+  workflow_dispatch:
+  push:
+    branches: [v8-research]
+    paths: [research_v8.py, .github/workflows/research-v8.yml]
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python -m unittest test_research test_backtest
+      - run: python research_v8.py --demo
+      - run: python research_v8.py --allow-partial
+      - run: cat v8_summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v8-results
+          path: |
+            v8_summary.md
+            v8_result.json
