@@ -1,70 +1,174 @@
-"""Indicateurs techniques (pandas pur, sans dependance exotique)."""
+"""Indicateurs calculés uniquement sur des bougies hebdomadaires terminées."""
+from datetime import date, timedelta
 import math
-
 import numpy as np
 import pandas as pd
 
+def last_closed_friday(today=None):
+    """Le samedi et le lundi utilisent le même vendredi. Le vendredi, prudence."""
+    today = today or date.today()
+    return today - timedelta(days=(today.weekday() - 4) % 7 or 7)
 
-def sma(s: pd.Series, n: int) -> pd.Series:
-    return s.rolling(n).mean()
+def weekly_bars(df, cutoff):
+    if df is None or df.empty:
+        return None
+    cols = ["Open", "High", "Low", "Close", "Volume"]
+    df = df[cols].copy()
+    # L'index de Yahoo est exprimé dans le fuseau de la place boursière.
+    df.index = pd.DatetimeIndex(df.index).tz_localize(None).normalize()
+    df = df.sort_index().loc[lambda d: ~d.index.duplicated(keep="last")]
+    df = df.loc[:pd.Timestamp(cutoff)].dropna(subset=cols[:4])
+    if df.empty:
+        return None
+    result = df.resample("W-FRI").agg({"Open":"first", "High":"max", "Low":"min", "Close":"last", "Volume":"sum"})
+    # Une semaine sans séance ne doit jamais être simulée par un prix.
+    return result.loc[:pd.Timestamp(cutoff)].dropna(subset=cols[:4])
 
+def sma(s, n): return s.rolling(n).mean()
 
-def rsi(s: pd.Series, n: int = 14) -> pd.Series:
+def rsi(s, n=14):
     d = s.diff()
-    up = d.clip(lower=0).ewm(alpha=1 / n, adjust=False).mean()
-    dn = (-d.clip(upper=0)).ewm(alpha=1 / n, adjust=False).mean()
-    rs = up / dn.replace(0, np.nan)
-    return 100 - 100 / (1 + rs)
+    up = d.clip(lower=0).ewm(alpha=1/n, adjust=False, min_periods=n).mean()
+    dn = (-d.clip(upper=0)).ewm(alpha=1/n, adjust=False, min_periods=n).mean()
+    out = 100 - 100/(1 + up / dn.replace(0, np.nan))
+    return out.mask((dn == 0) & (up > 0), 100).mask((dn == 0) & (up == 0), 50)
 
-
-def macd_hist(s: pd.Series) -> pd.Series:
+def macd_hist(s):
     line = s.ewm(span=12, adjust=False).mean() - s.ewm(span=26, adjust=False).mean()
     return line - line.ewm(span=9, adjust=False).mean()
 
-
-def atr(df: pd.DataFrame, n: int = 14) -> pd.Series:
+def atr(df, n=14):
     pc = df["Close"].shift()
     tr = pd.concat([df["High"] - df["Low"], (df["High"] - pc).abs(), (df["Low"] - pc).abs()], axis=1).max(axis=1)
-    return tr.ewm(alpha=1 / n, adjust=False).mean()
+    return tr.ewm(alpha=1/n, adjust=False, min_periods=n).mean()
 
-
-def technical_features(df: pd.DataFrame) -> dict | None:
-    """df : colonnes Open High Low Close Volume, au moins ~220 seances."""
-    if df is None:
+def technical_features(df, cutoff=None, base_lengths=(20,)):
+    cutoff = cutoff or last_closed_friday()
+    w = weekly_bars(df, cutoff)
+    if w is None or len(w) < 53 or w.index[-1].date() != cutoff:
         return None
-    df = df.dropna(subset=["Open", "High", "Low", "Close"])  # Yahoo renvoie parfois des lignes vides
-    if len(df) < 210:
+    # Comparaisons sur un nombre de semaines calendaires, sans masquer les données manquantes.
+    if len(w.tail(53)) != 53 or not (w.tail(53).index.to_series().diff().dropna() == pd.Timedelta(days=7)).all():
         return None
-    c = df["Close"]
+    c = w["Close"]
     last = float(c.iloc[-1])
     feats = {
-        "price": last,
-        "sma50": float(sma(c, 50).iloc[-1]),
-        "sma200": float(sma(c, 200).iloc[-1]),
-        "rsi": float(rsi(c).iloc[-1]),
-        "macd_hist": float(macd_hist(c).iloc[-1]),
-        "atr": float(atr(df).iloc[-1]),
-        "perf_6m": float(last / c.iloc[-126] - 1),
-        "perf_1m": float(last / c.iloc[-21] - 1),
-        "dist_high_52w": float(last / c.iloc[-252:].max() - 1),
+        "price": last, "sma20": float(sma(c, 20).iloc[-1]),
+        "sma40": float(sma(c, 40).iloc[-1]), "rsi": float(rsi(c).iloc[-1]),
+        "macd_hist": float(macd_hist(c).iloc[-1]), "atr": float(atr(w).iloc[-1]),
+        "perf_3m": float(last / c.iloc[-14] - 1), "perf_6m": float(last / c.iloc[-27] - 1),
+        "perf_12m": float(last / c.iloc[-53] - 1),
+        "high20": float(w["High"].iloc[-21:-1].max()),
+        "volume_ratio": float(w["Volume"].iloc[-1] / w["Volume"].iloc[-21:-1].mean()) if w["Volume"].iloc[-21:-1].mean()>0 else 0.0,
     }
-    if not all(math.isfinite(v) for v in feats.values()):
-        return None  # donnees incompletes : on ecarte le titre plutot que d'inventer un score
+    if last<=0 or not all(math.isfinite(v) for v in feats.values()):return None
+    feats["target"]=chart_target(w,base_lengths)
     return feats
 
+def weekly_chart(df, cutoff, count=36):
+    """Série indexée (base 100 à la première clôture affichée).
+    Moyennes calculées avant la découpe; aucune bougie postérieure au signal.
+    """
+    w=weekly_bars(df,cutoff)
+    if w is None or len(w)<40 or w.index[-1].date()!=cutoff:
+        return []
+    w=w.copy()
+    w["mm20"]=sma(w.Close,20)
+    w["mm40"]=sma(w.Close,40)
+    w=w.tail(count)
+    base=float(w.Close.iloc[0])
+    if not math.isfinite(base) or base<=0:return []
+    out=[]
+    for stamp,r in w.iterrows():
+        item={"date":stamp.date().isoformat()}
+        for name,col in (("open","Open"),("high","High"),("low","Low"),("close","Close"),("mm20","mm20"),("mm40","mm40")):
+            value=float(r[col])
+            item[name]=round(value/base*100,4) if math.isfinite(value) else None
+        out.append(item)
+    return out
 
-def chart_series(df: pd.DataFrame, n: int = 180) -> dict | None:
-    """Derniers cours + moyennes mobiles 50 et 200 jours, pour le graphique de l'appli."""
-    if df is None:
-        return None
-    df = df.dropna(subset=["Open", "High", "Low", "Close"])
-    if len(df) < 210:
-        return None
-    c = df["Close"]
-    tail = pd.DataFrame({"close": c, "sma50": sma(c, 50), "sma200": sma(c, 200)}).iloc[-n:]
-    if tail.isna().any().any():
-        return None
-    return {"dates": [d.strftime("%Y-%m-%d") for d in tail.index],
-            "close": [round(float(v), 2) for v in tail["close"]],
-            "sma50": [round(float(v), 2) for v in tail["sma50"]],
-            "sma200": [round(float(v), 2) for v in tail["sma200"]]}
+def chart_target(weekly,base_lengths=(20,)):
+    """Objectif chartiste déterministe, ni prévision ni objectif d'analyste.
+    Résistance déjà confirmée ou projection de la hauteur d'une consolidation
+    de 20 semaines. Les bougies après la clôture du signal sont interdites.
+    """
+    if weekly is None or len(weekly)<53:return None
+    w=weekly.tail(104)
+    h=w.High.to_numpy(dtype=float);l=w.Low.to_numpy(dtype=float);c=w.Close.to_numpy(dtype=float)
+    if not (np.isfinite(h).all() and np.isfinite(l).all() and np.isfinite(c).all() and
+            (l>0).all() and (h>=c).all() and (l<=c).all()):return None
+    last=float(c[-1])
+    # Sommet confirmé par deux semaines de part et d'autre, avant la bougie signal.
+    peaks=[float(h[i]) for i in range(2,len(h)-3)
+           if h[i]>=max(h[i-2:i]) and h[i]>=max(h[i+1:i+3]) and h[i]>min(h[i-2:i+3])]
+    overhead=min((v for v in peaks if v>last*1.005),default=None)
+    # Cassures de bases prédéfinies. La production conserve uniquement 20 semaines.
+    # En recherche, plusieurs horizons sont permis, sans ignorer la première
+    # résistance rencontrée et sans retenir opportunément l'objectif le plus élevé.
+    projected=[]
+    for n in base_lengths:
+        if n not in (13,20,26) or len(w)<n+1:continue
+        base_h=h[-n-1:-1];base_l=l[-n-1:-1]
+        top=float(max(base_h));bottom=float(min(base_l));height=top-bottom
+        def contacts(values,bound):
+            hits=[i for i,v in enumerate(values) if abs(v-bound)<=height*.05]
+            return len(hits)>=2 and hits[-1]-hits[0]>=3
+        if (height>0 and .10<=height/bottom<=.60 and top<last<=top*1.05
+                and contacts(base_h,top) and contacts(base_l,bottom)):
+            target=top+height
+            if overhead is not None:target=min(target,overhead)
+            if target>last:
+                method="Cassure de consolidation (projection de hauteur)" if n==20 else f"Cassure de consolidation {n} semaines (projection de hauteur)"
+                projected.append({"method":method,"target_local":target,"upside":target/last-1,
+                                  "resistance":top,"support":bottom,"horizon":"4–24 semaines, hypothèse"})
+    if projected:return min(projected,key=lambda r:r["target_local"])
+    if overhead is not None:
+        return {"method":"Retour vers la prochaine résistance historique",
+                "target_local":overhead,"upside":overhead/last-1,
+                "resistance":overhead,"support":None,"horizon":"4–24 semaines, hypothèse"}
+    return None
+
+def prepare_weekly(df, end):
+    """Séries causales calculées une seule fois pour le rejeu historique.
+    Aucune moyenne centrée, aucune information après la date du signal.
+    """
+    w=weekly_bars(df,end)
+    if w is None or w.empty:return None
+    c=w.Close
+    tab=pd.DataFrame({"price":c,"sma20":sma(c,20),"sma40":sma(c,40),
+                      "rsi":rsi(c),"macd_hist":macd_hist(c),"atr":atr(w),
+                      "perf_3m":c/c.shift(13)-1,"perf_6m":c/c.shift(26)-1,
+                      "perf_12m":c/c.shift(52)-1,"high20":w.High.shift(1).rolling(20).max(),
+                      "volume_ratio":w.Volume/w.Volume.shift(1).rolling(20).mean()},index=w.index)
+    vol=w.Volume.shift(1).rolling(20).mean()
+    tab.loc[vol==0,"volume_ratio"]=0
+    tab["complete"]=w.index.to_series().diff().eq(pd.Timedelta(days=7)).rolling(52).sum().eq(52)
+    return w,tab
+
+def prepared_at(prepared,cutoff,base_lengths=(20,),research_pullback=False):
+    if prepared is None:return None
+    w,table=prepared;stamp=pd.Timestamp(cutoff)
+    if stamp not in table.index:return None
+    row=table.loc[stamp]
+    if not row["complete"]:return None
+    f={k:float(v) for k,v in row.items() if k!="complete"}
+    if f["price"]<=0 or not all(math.isfinite(v) for v in f.values()):return None
+    # Une projection n'est utile au rejeu d'entrée que si la tendance obligatoire
+    # est déjà validée. Les sorties et le score n'utilisent pas la projection.
+    trend=f["price"]>f["sma20"]>f["sma40"] and 50<=f["rsi"]<=70 and f["macd_hist"]>0
+    if research_pullback:
+        i=table.index.get_loc(stamp)
+        pullback=False
+        if i>0:
+            previous=table.iloc[i-1]
+            # Reprise après repli : MM20 au-dessus de MM40 et montante,
+            # clôture précédemment sous MM20, puis franchissement confirmé,
+            # RSI et histogramme MACD en amélioration. Pas de bougie future.
+            pullback=bool(previous["complete"] and
+                f["price"]>f["sma20"]>f["sma40"] and
+                f["sma20"]>previous["sma20"] and previous["price"]<=previous["sma20"] and
+                45<=f["rsi"]<=70 and f["rsi"]>previous["rsi"] and
+                f["macd_hist"]>previous["macd_hist"])
+        f["research_pullback"]=pullback
+    f["target"]=chart_target(w.loc[:stamp],base_lengths) if trend or f.get("research_pullback") else None
+    return f

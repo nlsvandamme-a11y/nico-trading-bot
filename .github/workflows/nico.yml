@@ -1,24 +1,42 @@
 name: NICO TRADING BOT
 
 on:
+  pull_request:
+    branches: [main]
   schedule:
-    - cron: "0 7 * * 6"    # samedi 07:00 UTC : analyse du week-end
-    - cron: "30 9 * * 1"   # lundi 09:30 UTC : ordres sur les titres europeens, a l'ouverture du matin
-    - cron: "0 15 * * 1"   # lundi 15:00 UTC : ordres sur les titres americains, a l'ouverture de Wall Street
+    - cron: "0 7 * * 6"     # samedi, après la clôture hebdomadaire
+    - cron: "30 22 * * 1-5" # séance terminée en Europe et aux États-Unis
   workflow_dispatch:
     inputs:
       mode:
-        description: "weekend (analyse), monday-eu ou monday-us (execution des ordres)"
+        description: "weekend (plan), daily (simulation de séance), demo (tests seuls)"
         type: choice
-        options: [weekend, monday-eu, monday-us]
-        default: weekend
+        options: [weekend, daily, demo]
+        default: demo
 
 concurrency:
-  group: nico
+  group: nico-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m unittest -v
+
   run:
+    # Ne jamais écrire dans le portefeuille ou publier depuis develop/test/PR.
+    # Activation explicite uniquement après validation des sources et droits.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.event.inputs.mode != 'demo' && vars.NICO_PAPER_TRADING_ENABLED == 'true'
+    needs: tests
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -29,27 +47,25 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
-      - name: Lancer le bot
+      - name: Simuler
         env:
           INPUT_MODE: ${{ github.event.inputs.mode }}
           SCHEDULE: ${{ github.event.schedule }}
         run: |
-          if [ "$SCHEDULE" = "30 9 * * 1" ]; then MODE=monday-eu
-          elif [ "$SCHEDULE" = "0 15 * * 1" ]; then MODE=monday-us
+          if [ "$SCHEDULE" = "30 22 * * 1-5" ]; then MODE=daily
           elif [ -n "$INPUT_MODE" ]; then MODE="$INPUT_MODE"
           else MODE=weekend; fi
           python run.py "$MODE"
-      - name: Sauvegarder le portefeuille et les donnees
+      - name: Sauvegarder le portefeuille, le plan et les données
         run: |
           git config user.name "nico-bot"
           git config user.email "nico-bot@users.noreply.github.com"
-          git add portfolio.json site/data/latest.json
-          git diff --cached --quiet || git commit -m "NICO : mise a jour automatique"
+          git add portfolio.json plan.json site/data/latest.json
+          git diff --cached --quiet || git commit -m "NICO : simulation automatique"
           git push
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
-
   deploy:
     needs: run
     runs-on: ubuntu-latest
@@ -62,3 +78,88 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  historical_diagnostic:
+    # Diagnostic en lecture seule sur les PR de développement. Aucune publication Pages.
+    # Les cours téléchargés ne sont ni commités ni mis en artefact (seuls les agrégats le sont).
+    if: github.event_name == 'pull_request' && github.head_ref == 'develop'
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Diagnostic historique technique + momentum 2021–2025
+        run: python backtest.py --yahoo --universe indices --allow-partial --research-comparison --start 2021-01-01 --end 2025-12-31 --output backtest_result.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backtest-2021-2025-indices-agregats
+          path: backtest_result.json
+          retention-days: 7
+
+
+  macro_diagnostic:
+    if: github.event_name == 'pull_request' && github.head_ref == 'develop'
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tester les sources macro du jour sans modifier de portefeuille
+        run: |
+          python macro.py > macro_diagnostic.json
+          cat macro_diagnostic.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macro-diagnostic
+          path: macro_diagnostic.json
+          retention-days: 7
+
+  mobile_preview:
+    if: github.event_name == 'pull_request' && github.head_ref == 'develop'
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt playwright
+      - name: Test du parcours mobile (Chromium, écran 390 px)
+        run: python smoke_ui.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apercu-mobile-fictif
+          path: mobile_demo.png
+          retention-days: 7
+
+  scan_diagnostic:
+    if: github.event_name == 'pull_request' && github.head_ref == 'develop'
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Couverture réelle des trois indices, sans exécution ni publication
+        run: python weekend_run.py --diagnostic

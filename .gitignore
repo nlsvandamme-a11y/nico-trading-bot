@@ -2,3 +2,12 @@ __pycache__/
 portfolio_demo.json
 *.zip
 rapport.md
+
+plan_demo.json
+site/data/latest_demo.json
+*.tmp
+
+backtest_result.json
+
+macro_diagnostic.json
+mobile_demo.png

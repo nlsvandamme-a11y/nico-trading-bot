@@ -1,61 +1,105 @@
-"""Point d'entree des automatisations.
+"""Plan figé le samedi, simulation des séances après clôture, aucun ordre réel."""
+import argparse
+import json
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+import config, data, indicators, portfolio as pf, weekend_run as wr, export_data, macro as macro_data
 
-  python run.py weekend [--demo]      analyse + ordres prevus pour lundi (le portefeuille ne bouge pas)
-  python run.py monday-eu [--demo]    lundi matin : execute a l'ouverture les ordres sur les titres europeens
-  python run.py monday-us [--demo]    lundi apres-midi : idem pour les titres americains, puis valorise le portefeuille
+def paths(demo):
+    return (Path("portfolio_demo.json"),Path("plan_demo.json")) if demo else (pf.STATE,Path("plan.json"))
 
-Les decisions viennent toujours des donnees jusqu'a vendredi ; seul le prix d'execution
-(ouverture de lundi, sur chaque place) change. En mode --demo, l'etat va dans portfolio_demo.json.
-"""
-import pathlib
-import sys
+def write_json(path,value):
+    tmp=path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(value,indent=2,allow_nan=False))
+    tmp.replace(path)
 
-import config
-import export_data
-import portfolio as pf
-import weekend_run as wr
+def weekly(demo=False,today=None):
+    today=today or (wr.DEMO_FRIDAY+timedelta(days=1) if demo else datetime.now(timezone.utc).date())
+    cutoff=indicators.last_closed_friday(today)
+    if today.weekday() not in (5,6): raise ValueError("Le plan doit être produit le week-end, après la clôture du vendredi.")
+    state_path,plan_path=paths(demo)
+    state=pf.load(state_path)
+    if plan_path.exists():
+        existing=json.loads(plan_path.read_text())
+        if existing["cutoff"]==cutoff.isoformat():
+            return existing
+    ranked,scan_summary=wr.scan_with_summary(demo,cutoff,held=state["positions"])
+    prices={r["ticker"]:r["f"]["price_eur"] for r in ranked}
+    macro={"status":"non renseigné","summary":"Simulation sans donnée macro réelle."} if demo else macro_data.context(today)
+    if not demo:
+        manual=wr.macro_context(today)
+        # Le commentaire manuel peut renforcer la prudence, jamais assouplir le filtre automatique.
+        if manual["status"] in ("défavorable","neutre"):
+            macro["manual"]=manual
+            if manual["status"]=="défavorable" or macro["status"]=="favorable":
+                macro["status"]=manual["status"]
+                macro["summary"]+=" · Prudence renforcée par la saisie manuelle."
+    eligible,cap=wr.entry_policy(ranked,macro)
+    if not scan_summary["entry_data_ok"]:eligible,cap=[],0
+    picks=wr.build_portfolio(eligible)
+    if not state["trades"]: cap=min(cap,config.FIRST_ENTRY_MAX)
+    orders=pf.plan_orders(state,picks,prices,ranked,entry_limit=cap,day=cutoff)
+    scan_summary["complete_candidates"]=len(picks)
+    scan_summary["planned_buys"]=sum(o["side"]=="BUY" for o in orders)
+    plan={"cutoff":cutoff.isoformat(),"demo":demo,"macro":macro,"entry_limit":cap,"ranked":ranked,"scan":scan_summary,"orders":orders,"pending":orders.copy()}
+    # Un stop fixé samedi ne s'applique qu'aux séances suivantes.
+    pf.trail_stops(state,{r["ticker"]:r["f"]["atr_eur"] for r in ranked},prices)
+    pf.save(state,state_path)
+    write_json(plan_path,plan)
+    export_data.publish(state,plan,prices,demo)
+    return plan
 
-EU_SUFFIXES = (".AS", ".PA", ".DE", ".BR", ".MI", ".MC", ".L", ".SW", ".LS", ".HE", ".CO", ".ST", ".OL")
-
-
-def market(ticker: str) -> str:
-    return "eu" if ticker.upper().endswith(EU_SUFFIXES) else "us"
-
-
-def monday(demo: bool, which: str):
-    res = [r for i, t in enumerate(config.WATCHLIST)
-           if (r := wr.analyse(t, demo, i, execution=True)) and r["score"] is not None]
-    ranked = sorted(res, key=lambda r: r["score"], reverse=True)
-    picks = wr.build_portfolio(ranked)
-    prices = {r["ticker"]: r["f"]["price"] for r in res}          # decisions : cloture de vendredi
-    atrs = {r["ticker"]: r["f"]["atr"] for r in res}
-    opens = {r["ticker"]: r["next_open"] for r in res if r["next_open"]}      # execution : ouverture de lundi
-    closes = {r["ticker"]: r["next_close"] for r in res if r["next_close"]}   # valorisation : dernier cours
-    path = "portfolio_demo.json" if demo else pf.STATE
-    state = pf.load(path)
-    orders = [o for o in pf.plan_orders(state, picks, prices) if market(o["ticker"]) == which]
-    skipped = [o["ticker"] for o in orders if o["ticker"] not in opens]
-    orders = [o for o in orders if o["ticker"] in opens]  # pas d'ouverture connue (ferie...) : on reporte
-    pf.execute(state, orders, opens)
-    mark_prices = {**prices, **closes}
-    pf.trail_stops(state, atrs, mark_prices)
-    eq = pf.equity(state, mark_prices)
-    if which == "us":  # un seul point par lundi sur la courbe : apres la derniere place
-        eq = pf.mark(state, mark_prices)
-    pf.save(state, path)
-    print(f"Lundi ({which}) : {len(orders)} ordres executes a l'ouverture, valeur {eq:.0f} EUR"
-          + (f", reportes faute de cours : {skipped}" if skipped else ""))
-
-
-if __name__ == "__main__":
-    mode = sys.argv[1] if len(sys.argv) > 1 else "weekend"
-    demo = "--demo" in sys.argv
-    if mode in ("monday-eu", "monday-us"):
-        monday(demo, mode[-2:])
-    elif mode == "weekend":
-        path = pathlib.Path("portfolio_demo.json" if demo else pf.STATE)
-        if not path.exists():
-            pf.save(pf.new_state(), path)  # premier lancement : portefeuille vide de 20 000 EUR
+def get_session(ticker,session,demo,cutoff):
+    currency="EUR" if wr.market(ticker)=="eu" else "USD"
+    if demo:
+        hist=wr.demo_history(ticker)
+        raw=data.session_prices(hist,cutoff)
     else:
-        sys.exit("Mode inconnu : weekend, monday-eu ou monday-us")
-    export_data.main(demo)
+        raw=data.session_prices(data.fetch_history(ticker),session)
+    previous=data.fx_rate(currency,session-timedelta(days=1),demo)
+    closing=data.fx_rate(currency,session,demo)
+    if not raw or previous is None or closing is None: return None
+    # Faute de cotations FX intraday, taux de la veille pour l'ouverture et le stop,
+    # dernier taux journalier pour la valorisation. Approximation documentée.
+    return {"open":raw["open"]*previous,"low":raw["low"]*previous,"high":raw["high"]*previous,"close":raw["close"]*closing,"fx":previous}
+
+def daily(demo=False,today=None,quotes=None):
+    today=today or (wr.DEMO_FRIDAY+timedelta(days=3) if demo else datetime.now(timezone.utc).date())
+    if today.weekday()>4: raise ValueError("Pas de simulation de séance le week-end.")
+    state_path,plan_path=paths(demo)
+    if not plan_path.exists(): raise ValueError("Aucun plan hebdomadaire : lancer weekend avant daily.")
+    plan=json.loads(plan_path.read_text())
+    cutoff=date.fromisoformat(plan["cutoff"])
+    if not 3 <= (today-cutoff).days <= 7: raise ValueError("Plan périmé : pas de nouvel ordre.")
+    state=pf.load(state_path)
+    tag=today.isoformat()
+    if tag in state["processed"]: return state
+    tickers=set(state["positions"])|{o["ticker"] for o in plan["pending"]}
+    qs=quotes if quotes is not None else {t:q for t in tickers if (q:=get_session(t,today,demo,cutoff))}
+    # Même séquence d'ouvertures que le moteur historique.
+    pf.session_openings(state,plan["pending"],qs,tag)
+    plan["pending"]=[]
+    # Les sorties intraday ne servent pas à financer rétroactivement les achats.
+    pf.session_exits(state,qs,tag)
+    closes={t:q["close"] for t,q in qs.items()}
+    # Ne pas inscrire une valorisation complète si des cours de positions manquent.
+    if all(t in closes for t in state["positions"]):
+        pf.mark(state,closes,tag)
+    else:
+        for t,p in state["positions"].items():
+            if t in closes: p["last_price"]=closes[t]
+    state["processed"].append(tag)
+    pf.save(state,state_path)
+    write_json(plan_path,plan)
+    export_data.publish(state,plan,closes,demo)
+    return state
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("mode",choices=["weekend","daily"])
+    parser.add_argument("--demo",action="store_true")
+    args=parser.parse_args()
+    if not args.demo and args.mode=="daily" and datetime.now(timezone.utc).hour<22:
+        raise SystemExit("Attendre 22h UTC pour simuler à partir de la séance terminée.")
+    if args.mode=="weekend": weekly(args.demo)
+    else: daily(args.demo)
