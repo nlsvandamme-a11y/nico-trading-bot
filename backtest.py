@@ -67,22 +67,34 @@ def read_csvs(folder, tickers):
         out[t]=normalize(frame,t)
     return out
 
-def download_history(universe,start,end):
-    """Usage personnel, ne sauvegarde ni ne publie les cours bruts."""
-    import yfinance as yf
-    tickers=required_assets(universe)
-    history={}
-    for t in tickers:
-        # Cours ajustés: unités historiques synthétiques, pas relevé de courtier.
-        # Aucune information d'entreprise ou recommandation actuelle n'est chargée.
-        try:
-            frame=yf.Ticker(t).history(start=(start-timedelta(days=550)).isoformat(),
+def download_history(universe,start,end,allow_partial=False,fetch=None):
+    """Diagnostic exploratoire : rejet strict des séries incohérentes.
+    Option partielle explicitement demandée : retirer les titres invalides,
+    rapporter toute exclusion ; jamais remplir des cours défectueux.
+    """
+    if fetch is None:
+        import yfinance as yf
+        def fetch(t):
+            return yf.Ticker(t).history(start=(start-timedelta(days=550)).isoformat(),
                    end=(end+timedelta(days=1)).isoformat(),interval="1d",
                    auto_adjust=True,actions=False,raise_errors=True,timeout=12)
-            history[t]=normalize(frame,t)
+    history={};rejected={}
+    for t in required_assets(universe):
+        try:
+            frame=normalize(fetch(t),t)
+            if frame.index[0].date()>start-timedelta(days=370) or frame.index[-1].date()<end-timedelta(days=5):
+                raise DataError("Couverture historique insuffisante")
+            history[t]=frame
         except Exception as exc:
-            raise DataError(f"Téléchargement incomplet pour {t} ({type(exc).__name__})") from exc
-    return history
+            rejected[t]=str(exc) if isinstance(exc,DataError) else type(exc).__name__
+            if not allow_partial:raise DataError(f"Téléchargement incomplet pour {t}: {rejected[t]}") from exc
+    selected=[t for t in universe if t in history and wr.benchmark_ticker(t) in history]
+    excluded={t:rejected.get(t,"Indice de référence indisponible") for t in universe if t not in selected}
+    missing_refs=(set(REFERENCE.values())|{FX})-history.keys()
+    if missing_refs:raise DataError("Benchmark/change indispensable manquant : "+", ".join(sorted(missing_refs)))
+    if allow_partial and (len(selected)<math.ceil(.7*len(universe)) or {wr.market(t) for t in selected}!={wr.market(t) for t in universe}):
+        raise DataError("Couverture insuffisante pour un diagnostic partiel : "+str(excluded))
+    return history,selected,excluded
 
 def load_archives(path):
     if path is None: return None
@@ -270,14 +282,21 @@ def main():
     source.add_argument("--yahoo",action="store_true",help="Téléchargement pour recherche personnelle; ne publie pas les prix.")
     parser.add_argument("--start",type=date.fromisoformat,default=date(2021,1,1))
     parser.add_argument("--end",type=date.fromisoformat,default=date(2025,12,31))
+    parser.add_argument("--allow-partial",action="store_true",help="Diagnostic Yahoo uniquement : exclusions explicites, minimum 70 % et deux régions si demandées.")
     parser.add_argument("--scores",type=Path,help="Archives point-in-time fondamentaux/consensus JSON")
     parser.add_argument("--output",type=Path,default=Path("backtest_result.json"))
     args=parser.parse_args()
     universe=config.WATCHLIST
+    requested=list(universe);excluded={}
+    if args.allow_partial and not args.yahoo:parser.error("--allow-partial exige --yahoo")
     if args.demo:hist=synthetic_data(universe,args.start,args.end)
     elif args.csv:hist=read_csvs(args.csv,required_assets(universe))
-    else:hist=download_history(universe,args.start,args.end)
+    else:hist,universe,excluded=download_history(universe,args.start,args.end,args.allow_partial)
     result=replay(hist,universe,args.start,args.end,load_archives(args.scores),args.demo)
+    result["requested_universe_size"]=len(requested)
+    result["included_tickers"]=universe
+    result["excluded_tickers"]=excluded
+    if excluded:result["limitations"].append("Diagnostic sur univers incomplet ; exclusions de qualité pouvant introduire un biais supplémentaire. Ne représente pas la stratégie entière.")
     args.output.write_text(json.dumps(result,indent=2,ensure_ascii=False,allow_nan=False))
     print(json.dumps({k:v for k,v in result.items() if k!="limitations"},indent=2,ensure_ascii=False,allow_nan=False))
 

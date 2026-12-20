@@ -57,6 +57,19 @@ class BacktestTests(unittest.TestCase):
         self.assertGreaterEqual(first["end_cash_eur"],0)
         self.assertEqual(set(first["benchmarks_total_return_eur"]),{"Monde","Europe","USA"})
 
+    def test_partial_diagnostic_rejects_bad_series_explicitly(self):
+        universe=["AAPL","MSFT","AMZN","ASML.AS"]
+        hist=bt.synthetic_data(universe,START,END)
+        hist["AAPL"].iloc[1,hist["AAPL"].columns.get_loc("Low")]=1e6
+        with self.assertRaises(bt.DataError):
+            bt.download_history(universe,START,END,False,lambda t:hist[t])
+        _, selected, rejected=bt.download_history(universe,START,END,True,lambda t:hist[t])
+        self.assertEqual(selected,["MSFT","AMZN","ASML.AS"])
+        self.assertIn("AAPL",rejected)
+        hist["MSFT"]=hist["AAPL"]
+        with self.assertRaises(bt.DataError):
+            bt.download_history(universe,START,END,True,lambda t:hist[t])
+
     def test_invalid_archive_refused(self):
         with tempfile.TemporaryDirectory() as folder:
             p=Path(folder)/"archive.json"

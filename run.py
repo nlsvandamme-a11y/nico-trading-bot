@@ -3,7 +3,7 @@ import argparse
 import json
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-import config, data, indicators, portfolio as pf, weekend_run as wr, export_data
+import config, data, indicators, portfolio as pf, weekend_run as wr, export_data, macro as macro_data
 
 def paths(demo):
     return (Path("portfolio_demo.json"),Path("plan_demo.json")) if demo else (pf.STATE,Path("plan.json"))
@@ -25,7 +25,15 @@ def weekly(demo=False,today=None):
             return existing
     ranked=wr.scan(demo,cutoff)
     prices={r["ticker"]:r["f"]["price_eur"] for r in ranked}
-    macro={"status":"non renseigné","summary":"Simulation sans donnée macro réelle."} if demo else wr.macro_context(today)
+    macro={"status":"non renseigné","summary":"Simulation sans donnée macro réelle."} if demo else macro_data.context(today)
+    if not demo:
+        manual=wr.macro_context(today)
+        # Le commentaire manuel peut renforcer la prudence, jamais assouplir le filtre automatique.
+        if manual["status"] in ("défavorable","neutre"):
+            macro["manual"]=manual
+            if manual["status"]=="défavorable" or macro["status"]=="favorable":
+                macro["status"]=manual["status"]
+                macro["summary"]+=" · Prudence renforcée par la saisie manuelle."
     eligible,cap=wr.entry_policy(ranked,macro)
     picks=wr.build_portfolio(eligible)
     if not state["trades"]: cap=min(cap,config.FIRST_ENTRY_MAX)

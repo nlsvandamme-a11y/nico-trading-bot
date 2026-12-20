@@ -86,8 +86,7 @@ python backtest.py --yahoo --start 2021-01-01 --end 2025-12-31
 
 La première commande utilise uniquement des données générées. La seconde
 télécharge les prix pour une recherche personnelle (vérifier les droits de
-Yahoo / yfinance). Le calcul réel exige **tous** les historiques et benchmarks ;
-il échoue sans produire de résultat si le téléchargement est incomplet. Les
+Yahoo / yfinance). Le calcul strict exige **tous** les historiques et benchmarks ; il échoue si un historique est incomplet. En diagnostic optionnel `--allow-partial`, les titres incohérents sont exclus et listés, avec couverture minimale 70 %, régions conservées et benchmarks principaux obligatoires. Ce résultat partiel ne vaut pas validation de la stratégie. Les
 cours ne sont pas publiés. Le rapport JSON contient uniquement les agrégats :
 rendement total et annualisé, drawdown, frais, transactions clôturées, exposition
 moyenne, performances annuelles et comparatifs indiciels EUR.
@@ -137,9 +136,25 @@ Pour chaque titre, son indice/proxy de référence est filtré : sous MM40
 ou données manquantes, aucune entrée ; tendance mixte, un achat au plus
 dans la semaine ; tendance haussière, jusqu'à deux si macro favorable.
 Les ventes et stops restent indépendants de ces restrictions.
-La macro est une **saisie manuelle sourcée**, à valider chaque samedi
-(`macro_context.json` : date ISO, status favorable/neutre/défavorable,
-source HTTPS, summary). Absente, périmée ou neutre : un seul achat maximum ;
-défavorable : zéro. Aucune actualité n'est inventée et aucune API macro
-automatique n'est encore intégrée. Le backtest utilise le mode prudent
-sans archive macro, donc au plus un achat par semaine.
+La macro est un **instantané automatique du jour** (BLS, BCE/Eurostat, Fed et
+BEA via FRED) : inflation annuelle, taux de chômage, taux monétaire et croissance
+annuelle du PIB réel pour les USA et la zone euro. Les indicateurs présentent
+la période et leur source. Variations calculées sur trois mois (PIB : un trimestre).
+Seuils expérimentaux : inflation négative ou >= 3 % en accélération d'au moins
+0,5 point, chômage +0,3 point, taux +0,25 point, PIB annuel négatif.
+Deux alertes dans une région classent la macro globale défavorable. Contexte
+favorable uniquement si les huit indicateurs sont disponibles, cohérents et
+sans alerte, avec inflation 0–3,5 %, PIB positif. Sinon neutre (ou défavorable).
+Le mode manuel (`macro_context.json`, date ISO, status, source HTTPS, summary)
+peut seulement rendre le filtre plus prudent. Analyse de l'actualité et
+calendrier économique non encore intégrés. Sans archives macro réellement
+disponibles à chaque date, le backtest reste en régime prudent (au plus un achat).
+Les données révisables du jour ne sont jamais utilisées dans un rejeu historique.
+Tester les sources : `python macro.py`.
+
+
+### Validation de l'application mobile
+Le job PR mobile_preview exécute smoke_ui.py sur Chromium, viewport 390 px,
+avec un ordre et une macro synthétiques, clairement séparés du mode normal.
+Il ne publie ni données historiques réelles ni portefeuille opérationnel.
+Un test sur Safari/iPhone physique reste nécessaire.

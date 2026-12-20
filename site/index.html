@@ -158,6 +158,10 @@ button.slip .meta,button.rk .meta {display:block;}
 .rules-analysis {font-size:14px;padding-left:19px;margin:8px 0}
 .rules-analysis li {padding:4px 0}
 .chart-fallback {font-size:13px;color:var(--muted)}
+.macro-details summary {cursor:pointer;color:var(--brass);font-size:14px;padding:8px 0;font-weight:600}
+.macro-indicator {padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+.macro-indicator b,.macro-indicator small {display:block}
+.macro-indicator small {color:var(--muted);font-size:12px;margin:3px 0}
 </style>
 </head>
 <body>
@@ -223,9 +227,22 @@ button.slip .meta,button.rk .meta {display:block;}
     s.appendChild(h("h2", null, "Ordres de lundi"));
     s.appendChild(h("p", { class: "lead" }, "Plan figé le samedi, simulation à l’ouverture du lundi. Portefeuille virtuel, aucun ordre réel."));
     if(DATA.macro){
-      s.appendChild(h("div",{class:"card detail-card"},h("h3",null,"Contexte de marché"),
-        h("p",null,"Macro : "+DATA.macro.status+" · "+DATA.macro.summary),
-        h("p",{class:"detail-sub"},"Maximum "+DATA.entry_limit+" nouvel(aux) achat(s) cette semaine.")));
+      var m=DATA.macro, macroCard=h("div",{class:"card detail-card"},h("h3",null,"Contexte de marché"),
+        h("p",null,"Macro : "+m.status+" · "+m.summary),
+        h("p",{class:"detail-sub"},"Maximum "+DATA.entry_limit+" nouvel(aux) achat(s) cette semaine. "+(m.date?"Analyse "+m.date:"")));
+      if (Array.isArray(m.indicators)) {
+        var detail=h("details",{class:"macro-details"},h("summary",null,"Voir les indicateurs macroéconomiques"));
+        m.indicators.forEach(function(r){
+          var message=r.available?val(r.value)+" % · "+r.period+" · variation "+val(r.change_pp)+" pt vs "+r.previous_period:(r.reason||"Indisponible");
+          var row=h("div",{class:"macro-indicator"},
+            h("b",null,r.region+" · "+r.label),h("small",null,message));
+          if(r.url&&/^https:\/\//.test(r.url))row.appendChild(h("a",{href:r.url,class:"source-link",target:"_blank",rel:"noopener noreferrer"},r.source+" ↗"));
+          detail.appendChild(row);
+        });
+        macroCard.appendChild(detail);
+      }
+      if(m.manual)macroCard.appendChild(h("p",{class:"detail-sub"},"Note manuelle : "+m.manual.summary));
+      s.appendChild(macroCard);
     }
     var decisions = DATA.decisions || DATA.orders;
     if (!decisions.length) {
@@ -356,7 +373,7 @@ button.slip .meta,button.rk .meta {display:block;}
       h("li",null,"Analyse le samedi sur les bougies hebdomadaires terminées."),
       h("li",null,"Départ en liquidités : au maximum 1 premier achat, puis 2 par semaine si contexte favorable. Aucun achat obligatoire."),
       h("li",null,"Filtre de marché : pas de nouvel achat si l’indice de référence est sous sa MM40 ou si les données manquent. Zone mixte : un seul achat maximum."),
-      h("li",null,"Macro : analyse datée et sourcée (saisie manuelle). Contexte défavorable : aucun nouvel achat ; neutre ou absent : au maximum un."),
+      h("li",null,"Macro : données publiques BCE, Eurostat, BLS, BEA et Fed via FRED ; 8 indicateurs datés (inflation, chômage, taux, PIB). Filtre expérimental. Défavorable : aucun nouvel achat ; neutre ou incomplet : au maximum un."),
       h("li",null,"Tendance obligatoire : cours > MM20 > MM40, RSI 50 à 70, histogramme MACD positif."),
       h("li",null,"Notation technique : tendance, RSI, MACD, cassure du plus haut des 20 semaines précédentes et volume."),
       h("li",null,"Fondamentaux : valorisation, rentabilité, dette, croissance, marges."),

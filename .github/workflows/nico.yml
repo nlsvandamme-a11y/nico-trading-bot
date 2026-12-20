@@ -95,9 +95,53 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - name: Diagnostic historique technique + momentum 2021–2025
-        run: python backtest.py --yahoo --start 2021-01-01 --end 2025-12-31 --output backtest_result.json
+        run: python backtest.py --yahoo --allow-partial --start 2021-01-01 --end 2025-12-31 --output backtest_result.json
       - uses: actions/upload-artifact@v4
         with:
           name: backtest-2021-2025-agregats
           path: backtest_result.json
+          retention-days: 7
+
+
+  macro_diagnostic:
+    if: github.event_name == 'pull_request' && github.head_ref == 'develop'
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tester les sources macro du jour sans modifier de portefeuille
+        run: |
+          python macro.py > macro_diagnostic.json
+          cat macro_diagnostic.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macro-diagnostic
+          path: macro_diagnostic.json
+          retention-days: 7
+
+  mobile_preview:
+    if: github.event_name == 'pull_request' && github.head_ref == 'develop'
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt playwright
+      - name: Test du parcours mobile (Chromium, écran 390 px)
+        run: python smoke_ui.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apercu-mobile-fictif
+          path: mobile_demo.png
           retention-days: 7
