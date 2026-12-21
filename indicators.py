@@ -190,7 +190,7 @@ def prepare_weekly(df, end):
     tab["complete"]=w.index.to_series().diff().eq(pd.Timedelta(days=7)).rolling(52).sum().eq(52)
     return w,tab
 
-def prepared_at(prepared,cutoff,base_lengths=(20,),research_pullback=False):
+def prepared_at(prepared,cutoff,base_lengths=(13,20,26),research_pullback=False):
     if prepared is None:return None
     w,table=prepared;stamp=pd.Timestamp(cutoff)
     if stamp not in table.index:return None
@@ -215,5 +215,6 @@ def prepared_at(prepared,cutoff,base_lengths=(20,),research_pullback=False):
                 45<=f["rsi"]<=70 and f["rsi"]>previous["rsi"] and
                 f["macd_hist"]>previous["macd_hist"])
         f["research_pullback"]=pullback
+    f["bollinger"]=bollinger_features(w.loc[:stamp].Close)
     f["target"]=chart_target(w.loc[:stamp],base_lengths) if trend or f.get("research_pullback") else None
     return f
