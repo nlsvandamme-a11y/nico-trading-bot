@@ -1,0 +1,36 @@
+name: V7 V8 historical comparison
+on:
+  push:
+    branches: [v7-improvements]
+    paths: ['.github/workflows/v8-backtest.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: V7
+            ref: main
+          - version: V8
+            ref: v7-improvements
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Historical replay
+        run: |
+          python backtest.py --yahoo --universe indices --allow-partial --start 2021-01-01 --end 2025-12-31 --output result.json
+          cat result.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backtest-${{ matrix.version }}
+          path: result.json
