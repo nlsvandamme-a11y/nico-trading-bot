@@ -92,12 +92,12 @@ class TargetTests(unittest.TestCase):
     def test_quarter_bonus_only_realized_profits(self):
         st=pf.new_state();st["cash"]=23000
         st["equity"]=[{"date":"2026-01-02","value":20000},{"date":"2026-04-03","value":23000}]
-        self.assertEqual(pf.position_limit(st,{},"2026-04-03")["limit"],20)
+        self.assertEqual(pf.position_limit(st,{},"2026-04-03")["limit"],config.MAX_POSITIONS)
         st["trades"]=[{"side":"SELL","date":"2026-03-20","pnl":2100}]
-        self.assertEqual(pf.position_limit(st,{},"2026-04-03")["limit"],22)
-        self.assertEqual(pf.position_limit(st,{},"2026-02-01")["limit"],20)
+        self.assertEqual(pf.position_limit(st,{},"2026-04-03")["limit"],config.MAX_POSITIONS+min(2,config.MAX_BONUS_POSITIONS))
+        self.assertEqual(pf.position_limit(st,{},"2026-02-01")["limit"],config.MAX_POSITIONS)
         st["cash"]=20500
-        self.assertEqual(pf.position_limit(st,{},"2026-04-03")["limit"],20)
+        self.assertEqual(pf.position_limit(st,{},"2026-04-03")["limit"],config.MAX_POSITIONS)
     def test_duplicate_share_class(self):
         st=pf.new_state();pf.execute(st,[order("IWDA.AS",8)],{"IWDA.AS":100})
         self.assertFalse(pf.execute(st,[order("EUNL.DE")],{"IWDA.AS":100,"EUNL.DE":100}))
