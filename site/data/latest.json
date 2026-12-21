@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-20T20:07+00:00",
+ "generated": "2026-12-21T23:02+00:00",
  "cutoff": "2026-12-18",
  "demo": false,
  "capital": 20000.0,
@@ -8,7 +8,12 @@
   "cash": 20000.0,
   "perf": 0.0,
   "positions": [],
-  "curve": [],
+  "curve": [
+   {
+    "date": "2026-12-21",
+    "value": 20000.0
+   }
+  ],
   "stats": {
    "perf": 0.0,
    "max_drawdown": 0,

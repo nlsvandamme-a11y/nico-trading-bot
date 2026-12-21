@@ -2,8 +2,15 @@
   "cash": 20000.0,
   "positions": {},
   "trades": [],
-  "equity": [],
+  "equity": [
+    {
+      "date": "2026-12-21",
+      "value": 20000.0
+    }
+  ],
   "peak": 20000.0,
   "currency": "EUR",
-  "processed": []
+  "processed": [
+    "2026-12-21"
+  ]
 }
