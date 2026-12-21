@@ -87,7 +87,7 @@ class BacktestTests(unittest.TestCase):
         self.assertEqual((config.MAX_LINE_EUR,config.MAX_POSITIONS,config.MAX_WEIGHT),old)
         self.assertTrue(all(r["risk_per_line_eur"]==100 and r["risk_total_eur"]==400 for r in rows))
         self.assertTrue(all(r["full_calendar_years"]==0 for r in rows))
-        self.assertEqual(rows[0],bt.replay(self.hist,self.universe,START,END,synthetic=True))
+        self.assertEqual(rows[1],bt.replay(self.hist,self.universe,START,END,synthetic=True))
         self.assertEqual(sum(rows[0]["filter_audit_title_weeks"].values()),rows[0]["weeks_analyzed"]*len(self.universe))
 
     def test_research_variants_do_not_change_live_risk(self):
