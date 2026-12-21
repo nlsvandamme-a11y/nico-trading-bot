@@ -1,0 +1,39 @@
+name: V9 concentrated sizing research
+on:
+  push:
+    branches: [v7-improvements]
+    paths: ['.github/workflows/v9-sizing.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Compare identical historical universe
+        run: |
+          python - <<'PY'
+          import backtest as bt, config, json
+          from datetime import date
+          start,end=date(2021,1,1),date(2025,12,31)
+          hist,universe,excluded=bt.download_history(config.WATCHLIST,start,end,True)
+          results=[]
+          for line,cap,risk,total in [(2000,10,100,400),(5000,4,100,400),(4000,5,200,1000),(5000,4,250,1000),(5000,4,400,1600)]:
+              with bt.size_parameters(line,cap,risk,total):
+                  result=bt.replay(hist,universe,start,end,base_lengths=(13,20,26))
+              results.append(result)
+          report=json.dumps(dict(results=results,excluded=excluded,included=len(universe)),indent=2,ensure_ascii=False,allow_nan=False)
+          print(report)
+          open("sizing-result.json","w").write(report)
+          PY
+          cat sizing-result.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v9-sizing-results
+          path: sizing-result.json
