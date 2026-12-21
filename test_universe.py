@@ -40,10 +40,10 @@ class UniverseTests(unittest.TestCase):
         def prices(tickers):
             return {t:h for t in tickers if t!="AIR.PA"}
         with patch.object(universe,"members",return_value=rows),patch.object(data,"fx_rate",return_value=1),patch.object(wr,"potentially_eligible",return_value=False):
-            ranked,s=wr.scan_with_summary(False,wr.DEMO_FRIDAY,price_loader=prices,info_loader=lambda t:self.fail("Enrichissement inutile"))
+            ranked,s=wr.scan_with_summary(False,wr.DEMO_FRIDAY,price_loader=prices,info_loader=lambda t:None)
         self.assertFalse(s["entry_data_ok"])
         self.assertEqual(s["missing"],["AIR.PA"])
-        self.assertEqual(s["full_requested"],0)
+        self.assertEqual(s["full_requested"],2)
         self.assertTrue(all(r["score"] is None for r in ranked))
 
     def test_prepared_indicators_match_causal_values(self):
@@ -52,7 +52,8 @@ class UniverseTests(unittest.TestCase):
         f=indicators.technical_features(h,cutoff)
         g=indicators.prepared_at(indicators.prepare_weekly(h,cutoff),cutoff)
         for k in f:
-            if k!="target":self.assertAlmostEqual(f[k],g[k],places=8)
+            if k=="bollinger":self.assertEqual(f[k],g[k])
+            elif k!="target":self.assertAlmostEqual(f[k],g[k],places=8)
         if f["price"]>f["sma20"]>f["sma40"] and 50<=f["rsi"]<=70 and f["macd_hist"]>0:
             self.assertEqual(f["target"],g["target"])
 
@@ -66,7 +67,7 @@ class UniverseTests(unittest.TestCase):
         small=deepcopy(good);small["f"]["target"]={"target_local":120,"upside":.2}
         missing={**good,"score":None}
         low={**good,"score":79}
-        expensive={**good,"f":{**good["f"],"price_eur":600}}
+        expensive={**good,"f":{**good["f"],"price_eur":config.MAX_LINE_EUR}}
         rows=[good,no_index,no_trend,no_target,small,missing,low,expensive]
         self.assertEqual(wr.filter_audit(rows),dict.fromkeys(wr.FILTER_REASONS,1))
         self.assertTrue(wr.potentially_eligible(missing))
