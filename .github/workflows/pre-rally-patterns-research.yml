@@ -1,0 +1,28 @@
+name: Pre-rally chart research
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  patterns:
+    if: github.head_ref == 'research-pre-rally-patterns'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python pre_rally_patterns_research.py --self-test
+      - name: Study historical 20 percent rallies
+        run: python -u pre_rally_patterns_research.py --yahoo
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pre-rally-patterns-results
+          path: |
+            pre_rally_patterns_result.json
+            pre_rally_observations_13w.csv.gz
+            pre_rally_observations_26w.csv.gz
+          retention-days: 7
