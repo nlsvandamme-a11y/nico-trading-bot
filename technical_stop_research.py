@@ -129,7 +129,15 @@ def technical_stops(mode):
                 o=open_anchor(o,prices.get(t),fx)
                 if o is None:continue
             out.append(o)
-        return raw_execute(state,out,prices,day,fx_rates)
+        # Le moteur standard remonte automatiquement au prix de revient a la demi-sortie.
+        # Ici le stop reste au niveau chartiste retenu; aucun nouveau niveau invente.
+        previous={t:p["stop"] for t,p in state["positions"].items()}
+        trades=raw_execute(state,out,prices,day,fx_rates)
+        for tr in trades:
+            t=tr["ticker"]
+            if tr["side"]=="SELL" and tr.get("partial") and t in state["positions"] and t in previous:
+                state["positions"][t]["stop"]=previous[t]
+        return trades
     def exits(state,quotes,day):
         trades=raw_exits(state,quotes,day)
         # Amorcage apres seance, sans rehausser retroactivement le stop.
@@ -175,6 +183,11 @@ def self_test():
     tighten(st,[{**row,"research_levels":{"support":80.}}],{"X":100.},"support")
     assert st["positions"]["X"]["stop"]==95.5
     assert profit_threshold({"entry":100.})>120. and armed_threshold({"entry":100.})>110.
+    state=pf.new_state()
+    state["positions"]["X"]={"qty":10,"entry":100.,"stop":95.5,"cost":1001.,"last_price":100.,"half_taken":False}
+    with technical_stops("combined"):
+        trades=pf.execute(state,[{"side":"SELL","ticker":"X","qty":10,"partial":True,"why":"test"}],{"X":121.},"2025-01-06")
+        assert trades and state["positions"]["X"]["qty"]==5 and state["positions"]["X"]["stop"]==95.5
     print("Assertions : pivots causaux, Bollinger, ancrage a ouverture, risque, stop non decroissant OK",flush=True)
 
 def run(hist,selected,start,end):
@@ -210,7 +223,7 @@ def main():
          "results":run(hist,selected,start,end),
          "limitations":["Simulation fictive, 4 lignes adaptatives (25% valorisation plafonnee a 7500 EUR, moitie en regime mixte), budget risque global 2000 EUR. Potentiel graphique >10% a entree, une entree max par semaine.",
          "Reference: demi-sortie au premier des seuils objectif chartiste ou +10% net. Controle 20: demi-sortie +20% net seulement, stop initial ATR, stop suiveur apres demi-sortie.",
-         "Variantes techniques: support bas confirme 2 semaines a gauche/droite parmi les 26 confirmations recentes; Bollinger 20 / 2 sigma, milieu ou bas sous cours. Choix du niveau valide le plus proche sous cours puis marge 0.1 ATR. Pas de niveau dans les 10% a entree ou ouverture = pas achat. A +10% net touche en seance, armement pour la prochaine revue hebdomadaire. Stop ne recule jamais. A +20% net demi-sortie. Le moteur conserve la protection au prix de revient apres demi-sortie (hors gap) et les sorties score/MM40 avant demi-sortie.",
+         "Variantes techniques: support bas confirme 2 semaines a gauche/droite parmi les 26 confirmations recentes; Bollinger 20 / 2 sigma, milieu ou bas sous cours. Choix du niveau valide le plus proche sous cours puis marge 0.1 ATR. Pas de niveau dans les 10% a entree ou ouverture = pas achat. A +10% net touche en seance, armement pour la prochaine revue hebdomadaire. Stop ne recule jamais. A +20% net demi-sortie. Le stop reste exclusivement chartiste apres demi-sortie, sans remontage automatique au prix de revient; sorties score/MM40 avant demi-sortie conservees.",
          "Objectif chartiste >10% a entree peut etre inferieur au seuil de vente +20%; dans ces variantes le seuil +20% ne prouve pas une cible chartiste.",
          "Univers actuel, biais de survivance et exclusion, periodes deja explorees. Pas de fondamentaux ni macro historiques. Frais 0.1%, change approximatif, pas de spread/fiscalite. Pertes au gap potentiellement superieures au stop."]}
     Path("technical_stops_"+a.window+".json").write_text(json.dumps(out,ensure_ascii=False,indent=2,allow_nan=False))
