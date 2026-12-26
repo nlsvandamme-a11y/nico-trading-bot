@@ -23,7 +23,7 @@ on:
         type: string
         required: false
 concurrency:
-  group: nico-${{ github.ref }}
+  group: ${{ github.event_name == 'pull_request' && format('world-{0}', github.ref) || format('nico-{0}', github.ref) }}
   cancel-in-progress: false
 jobs:
   tests:
@@ -37,16 +37,43 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt exchange-calendars playwright
       - run: python -m unittest test_world_paper -v
-      - name: Vérifier les calendriers et le tableau de bord mobile 
+      - name: Vérifier les calendriers
+        run: python -c "import world_paper as w; from datetime import date; assert w.expected_sessions(date(2026,12,25))==set(); assert w.expected_sessions(date(2026,12,28))=={'eu','us'}"
+      - name: Vérifier le tableau de bord mobile
+        if: github.event_name == 'pull_request' || github.event.inputs.mode == 'demo'
         run: |
-          python -c "import world_paper as w; from datetime import date; assert w.expected_sessions(date(2026,12,25))==set(); assert w.expected_sessions(date(2026,12,28))=={'eu','us'}"
           playwright install chromium --with-deps
           python smoke_world.py
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request' || github.event.inputs.mode == 'demo'
         with:
           name: preview-world-mobile
           path: world_preview.png
           retention-days: 7
+  source_diagnostic:
+    if: github.event_name == 'pull_request' || github.event.inputs.mode == 'demo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Vérifier le flux DCAM (aucune cotation publiée)
+        run: |
+          python - <<'PYTHON'
+          import data
+          from datetime import date
+          from world_paper import ETF
+          hist=data.fetch_history(ETF)
+          assert data.valid_history(hist), "Flux DCAM indisponible ou invalide"
+          last=hist.index[-1].date()
+          assert 0<=(date.today()-last).days<=7, "Flux DCAM non récent"
+          print("DCAM : série OHLC exploitable, dernière séance",last)
+          PYTHON
   paper:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.event.inputs.mode != 'demo' && vars.NICO_WORLD_PAPER_ENABLED == 'true'
     needs: tests
