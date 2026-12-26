@@ -1,0 +1,31 @@
+{
+  "version": "world-v1",
+  "mode": "Simulation uniquement",
+  "start": null,
+  "end": null,
+  "as_of": null,
+  "initial": 20000.0,
+  "equity": 20000.0,
+  "etf_value": 0.0,
+  "etf_qty": 0,
+  "cash": 20000.0,
+  "stock_value": 0.0,
+  "benchmark": 20000.0,
+  "perf": 0.0,
+  "benchmark_perf": 0.0,
+  "drawdown": 0.0,
+  "benchmark_drawdown": 0.0,
+  "fees": 0,
+  "benchmark_fees": 0.0,
+  "curve": [],
+  "benchmark_curve": [],
+  "positions": [],
+  "plan": {
+    "cutoff": null,
+    "scan": null,
+    "candidates": [],
+    "pending": []
+  },
+  "journal": [],
+  "guard_active": false
+}
