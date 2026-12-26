@@ -1,0 +1,27 @@
+name: Continuous improvement research
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  improvement:
+    if: github.head_ref == 'research-continuous-improvement'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python continuous_improvement_research.py --self-test
+      - name: Replay targeted improvements
+        run: python -u continuous_improvement_research.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: continuous-improvement-research
+          path: |
+            improvement_results.json
+            improvement_equity.csv
+          retention-days: 30
