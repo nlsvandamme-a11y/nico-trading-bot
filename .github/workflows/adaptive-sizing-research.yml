@@ -1,0 +1,29 @@
+name: Adaptive sizing research
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  sizing:
+    if: github.head_ref == 'research-adaptive-sizing'
+    strategy:
+      fail-fast: false
+      matrix:
+        window: [early, development, recent]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python adaptive_sizing_research.py --self-test
+      - name: Replay size variants
+        run: python -u adaptive_sizing_research.py --window ${{ matrix.window }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: adaptive-sizing-${{ matrix.window }}
+          path: adaptive_sizing_${{ matrix.window }}.json
+          retention-days: 7
