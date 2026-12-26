@@ -283,3 +283,59 @@ sont conservés. Le scénario n'est jamais utilisé dans le scanner live.
 calibrage 2021-2023 puis validation 2024-2025. Le choix se fait sur le calibrage seul ; la validation
 n'est lue qu'ensuite. Lancement : Actions → « Recherche NICO » → Run workflow. Les agrégats sont publiés sur
 la branche `research-results`. Rien ne modifie le moteur réel : un réglage n'est changé qu'à la main, après lecture.
+
+
+## Test prospectif World + actions (PR 17, stratégie hybride)
+
+Compte **fictif isolé** de 20 000 €, démarrage lors du premier plan week-end,
+91 jours calendaires, avec témoin buy-and-hold du même fonds DCAM.PA
+(ISIN FR001400U5Q4). La page `site/world.html` compare capital, écarts,
+allocation, frais, drawdowns, positions et transactions. Aucune connexion courtier.
+Le compte antérieur reste inchangé.
+
+- Le scénario retenu en recherche (CW8 sur 2018–30/11/2026) a donné +14,98 %
+  annualisé et −32,96 % de repli maximal contre +12,12 % / −33,38 % pour
+  l'ETF seul. Ce résultat exploratoire ne constitue pas une prévision.
+- Portefeuille prospectif : DCAM pour ETF de réserve et témoin, ordres titres
+  au lundi après plan week-end, une nouvelle entrée par semaine, quatre lignes,
+  budget 25 % de la valorisation plafonné à 7 500 €, moitié en indice mixte.
+  RSI > 60, filtre mensuel strict, score ≥80 (proxy 65/15 renormalisé), objectif
+  graphique >10 %, stop initial min(2 ATR, 10 %), demi-sortie à +10 % net
+  des frais ou objectif, puis suivi ATR hebdomadaire.
+- Le seuil global de repli de 10 % suspend les nouvelles entrées actions,
+  **ne liquide pas l'ETF** et ne plafonne pas les pertes. Sans levier.
+- Différences par rapport au rejeu : DCAM au lieu de CW8, historique glissant
+  de trois ans, couverture par indice ≥85 % et composition récente exigées.
+  Aucune note fondamentale/consensus ni macro dans ce test. L'instantané
+  d'univers est à actualiser au plus tard tous les 45 jours ; les nouvelles
+  entrées sont sinon suspendues. Le capital théorique reste un compte EUR
+  unique, pas des enveloppes réelles PEA/CTO. Données ajustées, change journalier,
+  frais de 0,1 %, pas de fiscalité, spread, dividendes cash distincts ni délai
+  de règlement. Les jours fériés sont filtrés selon XPAR/XNYS ; les ordres du
+  lundi ne sont pas reportés et une cotation attendue manquante bloque la séance.
+- Une séance manquante doit être rejouée **dans l'ordre** avant la suivante
+  (uniquement avec le plan original). Ne jamais utiliser un nouveau plan
+  pour une séance passée. Une erreur de données ne produit pas de performance
+  fictive. La simulation ne continue pas après 91 jours sans nouvelle décision.
+
+### Validation et activation (non activé par défaut)
+
+1. Lire et valider la PR ; vérifier les tests locaux et GitHub, la disponibilité
+   des données et les droits de publication. Les pages de la PR ne sont pas
+   publiées sur GitHub Pages et le compte existant n'est pas touché.
+2. Après fusion autorisée, dans Settings → Secrets and variables → Actions →
+   Variables du dépôt, définir `NICO_WORLD_PAPER_ENABLED=true`. Cette variable
+   est indépendante de `NICO_PAPER_TRADING_ENABLED`. Le workflow
+   **NICO World + actions (simulation)** traite le samedi 07:15 UTC et les
+   séances en semaine 22:45 UTC, ou peut être déclenché manuellement avec
+   `weekend` un samedi/dimanche. Laisser désactivé si droits de données non validés.
+3. En cas d'échec de source, utiliser le workflow `daily` et le champ
+   `retry_date` (AAAA-MM-JJ) pour reprendre la séance du plan courant.
+   Les fichiers `world_paper_state.json` et `site/data/world_paper.json`
+   sont les seuls persistés ; aucun ordre réel.
+4. Le test démarre avec la première ouverture simulée ; comparer ensuite
+   les rendements nets des frais et le risque sur exactement les mêmes dates.
+   Trois mois constituent un test de fonctionnement, pas de preuve de surperformance.
+
+Tests : `python -m unittest test_world_paper -v` ; aperçu mobile :
+`pip install playwright && playwright install chromium && python smoke_world.py`.
