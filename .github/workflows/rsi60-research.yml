@@ -1,0 +1,25 @@
+name: RSI 60 - diagnostic historique
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  research:
+    if: github.head_ref == 'research-rsi60-stop10-8020'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python rsi60_research.py --self-test
+      - name: Comparaison historique, mêmes cours et mêmes règles hors variantes
+        run: python -u rsi60_research.py --yahoo --output rsi60_result.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rsi60-comparaison-agregats
+          path: rsi60_result.json
+          retention-days: 7
