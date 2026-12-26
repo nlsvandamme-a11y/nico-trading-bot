@@ -1,0 +1,25 @@
+name: Portfolio exposure rally research
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  exposure:
+    if: github.head_ref == 'research-exposure-rally'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python exposure_rally_research.py --self-test
+      - name: Replay line sizes strict and relaxed signals
+        run: python -u exposure_rally_research.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exposure-rally-results
+          path: exposure_rally_results.json
+          retention-days: 7
