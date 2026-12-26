@@ -1,0 +1,27 @@
+name: Continuous World benchmark research
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  continuous:
+    if: github.head_ref == 'research-continuous-world'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python continuous_world_research.py --self-test
+      - name: Replay continuous portfolio and World benchmark
+        run: python -u continuous_world_research.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: continuous-world-research
+          path: |
+            continuous_results.json
+            continuous_equity.csv
+          retention-days: 30
