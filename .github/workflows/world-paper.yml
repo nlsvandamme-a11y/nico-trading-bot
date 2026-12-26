@@ -1,0 +1,93 @@
+name: NICO World + actions (simulation)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - world_paper.py
+      - test_world_paper.py
+      - smoke_world.py
+      - site/world.html
+      - site/data/world_paper.json
+      - .github/workflows/world-paper.yml
+  schedule:
+    - cron: "15 7 * * 6"
+    - cron: "45 22 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [demo, weekend, daily]
+        default: demo
+      retry_date:
+        description: Date de séance à reprendre (AAAA-MM-JJ, facultatif)
+        type: string
+        required: false
+concurrency:
+  group: nico-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt exchange-calendars playwright
+      - run: python -m unittest test_world_paper -v
+      - name: Vérifier les calendriers et le tableau de bord mobile 
+        run: |
+          python -c "import world_paper as w; from datetime import date; assert w.expected_sessions(date(2026,12,25))==set(); assert w.expected_sessions(date(2026,12,28))=={'eu','us'}"
+          playwright install chromium --with-deps
+          python smoke_world.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-world-mobile
+          path: world_preview.png
+          retention-days: 7
+  paper:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.event.inputs.mode != 'demo' && vars.NICO_WORLD_PAPER_ENABLED == 'true'
+    needs: tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt exchange-calendars
+      - name: Simuler sans ordre réel
+        env:
+          MODE: ${{ github.event.inputs.mode }}
+          SCHEDULE: ${{ github.event.schedule }}
+          RETRY_DATE: ${{ github.event.inputs.retry_date }}
+        run: |
+          if [ "$SCHEDULE" = "45 22 * * 1-5" ]; then MODE=daily
+          elif [ -z "$MODE" ]; then MODE=weekend; fi
+          if [ -n "$RETRY_DATE" ]; then python world_paper.py "$MODE" --retry-date "$RETRY_DATE"
+          else python world_paper.py "$MODE"; fi
+      - name: Sauvegarder exclusivement le compte fictif World
+        run: |
+          git config user.name "nico-bot"
+          git config user.email "nico-bot@users.noreply.github.com"
+          git add world_paper_state.json site/data/world_paper.json
+          git diff --cached --quiet || git commit -m "NICO World : simulation fictive"
+          git push
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: paper
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
