@@ -1,0 +1,44 @@
+name: Publier aperçu NICO World sur Pages
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/publish-world-preview.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nico-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  preview:
+    if: github.repository == 'nlsvandamme-a11y/nico-trading-bot' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt exchange-calendars
+      - run: python -m unittest -v
+      - name: Vérifier les fichiers du tableau de bord
+        run: |
+          test -f site/index.html
+          test -f site/world.html
+          test -f site/data/world_paper.json
+          python -m json.tool site/data/world_paper.json >/dev/null
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: preview
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
