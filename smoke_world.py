@@ -3,11 +3,16 @@ import contextlib
 import functools
 from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 from pathlib import Path
-import os, threading
+import os, threading, json, shutil, tempfile
+from private_world import seal
+from world_paper import report, new_state
 from playwright.sync_api import sync_playwright
 
 def main():
-    handler=functools.partial(SimpleHTTPRequestHandler,directory=str(Path("site").resolve()))
+    tmp=tempfile.TemporaryDirectory()
+    root=Path(tmp.name)/"site";shutil.copytree(Path("site"),root)
+    (root/"data/world_private.json").write_text(json.dumps({"version":"not-configured"}))
+    handler=functools.partial(SimpleHTTPRequestHandler,directory=str(root.resolve()))
     srv=ThreadingHTTPServer(("127.0.0.1",0),handler)
     threading.Thread(target=srv.serve_forever,daemon=True).start()
     try:
@@ -36,6 +41,25 @@ def main():
             page.wait_for_url("**/world.html")
             page.wait_for_function("document.querySelector('#equity').textContent.includes('20')")
             assert not errors,errors
+            # Chiffrement Python → déchiffrement WebCrypto, sans donnée de marché.
+            password="TestOnly-NotARealPassword-12345"
+            d=report(new_state());d["feed_status"]="Diagnostic de test synthétique";d["equity"]=20123.45
+            (root/"data/world_private.json").write_text(json.dumps(seal(d,password,"nico-report-v1")))
+            page.get_by_role("button",name="Actualiser les données").click()
+            page.get_by_label("Mot de passe privé NICO").wait_for()
+            assert not page.locator("#privatecontent").is_visible()
+            page.get_by_label("Mot de passe privé NICO").fill(password+"x")
+            page.get_by_role("button",name="Déverrouiller").click()
+            page.wait_for_function("document.querySelector('#privatemessage').textContent.includes('incorrect')")
+            page.get_by_label("Mot de passe privé NICO").fill(password)
+            page.get_by_role("button",name="Déverrouiller").click()
+            page.wait_for_function("document.querySelector('#privatemessage').textContent.includes('synthétique')")
+            assert page.locator("#privatecontent").is_visible()
+            assert "123,45" in page.locator("#equity").inner_text()
+            page.get_by_role("button",name="Verrouiller").click()
+            page.get_by_label("Mot de passe privé NICO").wait_for()
+            assert not page.locator("#privatecontent").is_visible()
+            assert not errors,errors
             browser.close()
-    finally:srv.shutdown()
+    finally:srv.shutdown();tmp.cleanup()
 if __name__=="__main__":main()
