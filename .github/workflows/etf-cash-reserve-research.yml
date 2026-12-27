@@ -1,0 +1,29 @@
+name: ETF cash reserve research
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  reserve:
+    if: github.head_ref == 'research-etf-cash-reserve'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python etf_cash_reserve_research.py --self-test
+      - name: Replay World ETF reserve and robot
+        run: python -u etf_cash_reserve_research.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: etf-cash-reserve-research
+          path: |
+            reserve_results.json
+            reserve_equity.csv
+            reserve_trace_*.csv
+            reserve_etf_trades.json
+          retention-days: 30
