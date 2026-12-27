@@ -70,6 +70,21 @@ class WorldPaperTests(unittest.TestCase):
         self.assertEqual(plan(st,[row(regime="mixte")])[0]["qty"],24)
         self.assertEqual(w.line_budget(40000,"favorable"),7500.)
         self.assertFalse(w.trend({"price":100,"sma20":95,"sma40":90,"rsi":60,"macd_hist":1}))
+    def test_scan_audit_remains_available_when_entries_blocked(self):
+        st=w.new_state()
+        rows=[row(),row("NVDA",monthly=False),row("MSFT",target=110.),row("GOOG",regime="défavorable"),
+              {**row("META"),"score":77.}, {**row("AMZN"),"trend_ok":False}]
+        self.assertFalse(plan(st,rows,False))
+        scan=st["plan"]["scan"]
+        self.assertEqual(scan["admissible"],0)
+        self.assertEqual(scan["filter_audit"]["admissible"],1)
+        self.assertEqual(scan["filter_audit"]["mensuel"],1)
+        self.assertEqual(scan["filter_audit"]["potentiel_insuffisant"],1)
+        self.assertEqual(scan["filter_audit"]["indice"],1)
+        self.assertEqual(scan["filter_audit"]["score_insuffisant"],1)
+        self.assertEqual(scan["filter_audit"]["tendance"],1)
+        self.assertEqual(sum(scan["filter_audit"].values()),len(rows))
+        self.assertEqual(config.MIN_TECH_UPSIDE,.20)
     def test_guard_does_not_liquidate_etf(self):
         st=empty_plan(w.new_state())
         w.apply_session(st,MON,{},quote(100.,close=85.),{"eu","us"})
