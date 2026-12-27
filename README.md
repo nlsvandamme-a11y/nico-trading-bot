@@ -367,8 +367,14 @@ fichiers demeurent distincts. **Ne pas réactiver son ancienne variable.**
    des fournisseurs sont conservés. Le rapport chiffré archive le bilan du rodage.
 5. Mêmes filtres de sélection et seuil de couverture par indice 85 %, pas de
    signal inventé. Si la profondeur d'historique (53 semaines minimum, objectif
-   technique pouvant utiliser jusqu'à 104) n'est pas atteinte, les nouveaux
-   achats actions sont suspendus. EODHD ne fournit qu'un an gratuitement :
+   technique pouvant utiliser jusqu'à 104) n'est pas atteinte, les titres
+   concernés ne sont pas analysés. Depuis le 27/12/2026, le contrôle des entrées
+   est indépendant par indice : couverture ≥85 % et référence disponible pour
+   l'indice primaire (Nasdaq-100 prioritaire en cas de double appartenance).
+   Un indice indisponible n'empêche plus les autres. Le seuil de repli global,
+   la fraîcheur de l'univers et les règles de sortie demeurent inchangés.
+   Aucun plan déjà figé n'est recalculé. Cette variante n'a pas été validée par
+   le backtest historique présenté. EODHD ne fournit qu'un an gratuitement :
    stockage progressif des historiques dans un état chiffré, recouvrement contrôlé.
    Twelve Data ajuste les splits, pas automatiquement tous les dividendes :
    la simulation prospective avec ces sources n'est pas une reproduction exacte
