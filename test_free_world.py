@@ -70,12 +70,52 @@ class PrivacyTests(unittest.TestCase):
             self.assertNotIn('private_symbol',a.read_text());self.assertNotIn('equity',b.read_text())
             self.assertEqual(p.read_box(PASSWORD,a)['paper']['cash'],20000.)
             self.assertEqual(p.unseal(json.loads(b.read_text()),PASSWORD,'nico-report-v1')['initial'],20000.)
-    def test_start_guard_before_jan_first(self):
+    def test_pilot_is_independent_and_official_starts_empty(self):
         box=p.make_box();box['validated']=True
         feed=f.FreeFeed(box,'td','eod',NOW,fetch=lambda *a:[])
-        with patch.object(f,'fresh',return_value=True),patch.object(feed,'stage'),patch.object(w,'weekly') as weekly:
-            p.run_mode('weekend',box,feed,date(2026,12,27));weekly.assert_not_called()
-        self.assertIsNone(box['paper']['start'])
+        plan=lambda state,rows,summary,cutoff: {'cutoff':str(cutoff),'orders':[],'pending':[],
+                                                'scan':{'entry_data_ok':False},'candidates':[]}
+        quote={'open':10.,'low':9.9,'high':10.2,'close':10.2,'fx':1.}
+        with patch.object(f,'fresh',return_value=True),patch.object(feed,'stage'),patch.object(w,'market_scan',return_value=([],{})),patch.object(w,'make_plan',side_effect=plan),patch.object(feed,'session',return_value=quote),patch.object(w,'expected_sessions',return_value={'eu','us'}):
+            p.run_mode('weekend',box,feed,date(2026,12,27))
+            self.assertEqual(box['pilot']['start'],'2026-12-28')
+            self.assertEqual(box['pilot']['end'],'2027-01-03')
+            self.assertIsNone(box['paper']['start'])
+            p.run_mode('daily',box,feed,date(2026,12,28))
+            self.assertGreater(box['pilot']['reserve_qty'],0)
+            self.assertEqual(box['paper']['cash'],20000.)
+            self.assertEqual(box['paper']['benchmark']['qty'],0)
+            p.run_mode('weekend',box,feed,date(2027,1,3))
+            self.assertEqual(box['paper']['start'],'2027-01-04')
+            self.assertEqual(box['paper']['end'],'2027-04-04')
+            self.assertEqual(box['paper']['cash'],20000.)
+            self.assertFalse(box['paper']['processed'])
+            self.assertEqual(box['paper']['reserve_qty'],0)
+            self.assertEqual(box['pilot']['processed'],['2026-12-28'])
+            p.run_mode('daily',box,feed,date(2027,1,4),retry=date(2026,12,29))
+            self.assertEqual(box['pilot']['processed'],['2026-12-28'])
+            self.assertFalse(box['paper']['processed'])
+            p.run_mode('daily',box,feed,date(2027,1,4))
+            self.assertEqual(box['paper']['processed'],['2027-01-04'])
+    def test_late_setup_never_creates_backdated_pilot_orders(self):
+        box=p.make_box();box['validated']=True
+        feed=f.FreeFeed(box,'td','eod',NOW,fetch=lambda *a:[])
+        with patch.object(feed,'stage') as stage,patch.object(w,'daily') as daily,patch.object(w,'weekly') as weekly:
+            p.run_mode('daily',box,feed,date(2026,12,28))
+            stage.assert_called_once();daily.assert_not_called();weekly.assert_not_called()
+        self.assertIsNone(box['pilot']['plan'])
+        self.assertIsNone(box['paper']['plan'])
+    def test_report_phase_switch_preserves_archive(self):
+        with tempfile.TemporaryDirectory() as d:
+            a=Path(d)/'state.json';b=Path(d)/'report.json';box=p.make_box()
+            box['pilot']['cash']=20123.
+            p.save_box(box,PASSWORD,a,b,on=date(2027,1,3))
+            old=p.unseal(json.loads(b.read_text()),PASSWORD,'nico-report-v1')
+            self.assertEqual(old['phase'],'pilot');self.assertEqual(old['equity'],20123.)
+            p.save_box(box,PASSWORD,a,b,on=date(2027,1,4))
+            new=p.unseal(json.loads(b.read_text()),PASSWORD,'nico-report-v1')
+            self.assertEqual(new['phase'],'official');self.assertEqual(new['equity'],20000.)
+            self.assertEqual(new['pilot_archive']['equity'],20123.)
     def test_bad_dcam_blocks_plan(self):
         box=p.make_box();box['validated']=True;feed=f.FreeFeed(box,'td','eod',NOW,fetch=lambda *a:[])
         with patch.object(f,'fresh',return_value=False),patch.object(feed,'stage'),patch.object(w,'weekly') as weekly:
