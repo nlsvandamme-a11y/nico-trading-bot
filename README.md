@@ -350,14 +350,21 @@ fichiers demeurent distincts. **Ne pas réactiver son ancienne variable.**
    pas à lui seul tous les titres. Si réussi, ajouter la variable de dépôt
    `NICO_FREE_PAPER_ENABLED=true` (pas un secret) pour activer les horaires.
    Sans cette variable, aucun traitement automatique. Pour suspendre, la mettre
-   à `false`. Le test ne peut commencer avant le plan de la semaine du 01/01/2027.
+   à `false`. Le test officiel ne peut commencer avant le plan de la semaine du 01/01/2027.
+   Pour tester dès le lundi 28/12, lancer manuellement « weekend » dimanche
+   27/12 après diagnostic réussi et activation. Si le plan ne peut être figé
+   dimanche, aucun ordre rétroactif : collecte et contrôle des flux en rodage.
 4. Du lundi au jeudi avant départ, amorçage des historiques européens. Vendredi
    après la clôture, samedi, dimanche : collecte EODHD répartie; dimanche, gel du
    plan et scan US dans les limites de l'API (environ 75 minutes). La collecte
    du vendredi et du samedi peut être incomplète; le plan n'utilise que des
    séances arrêtées à la date prévue. Quota volontairement partagé par toutes les
    opérations. Ne pas utiliser en parallèle la même clé pour un autre système.
-   Lundi 04/01/2027 = première séance possible, si DCAM et données valides.
+   Rodage du 28/12/2026 au 03/01/2027, avec son propre portefeuille virtuel.
+   Lundi 04/01/2027 = première séance officielle possible, si DCAM et données valides.
+   Le portefeuille officiel et son ETF témoin repartent de 20 000 € chacun,
+   sans positions, résultats ou plans du rodage. Seuls historiques et quotas
+   des fournisseurs sont conservés. Le rapport chiffré archive le bilan du rodage.
 5. Mêmes filtres de sélection et seuil de couverture par indice 85 %, pas de
    signal inventé. Si la profondeur d'historique (53 semaines minimum, objectif
    technique pouvant utiliser jusqu'à 104) n'est pas atteinte, les nouveaux
