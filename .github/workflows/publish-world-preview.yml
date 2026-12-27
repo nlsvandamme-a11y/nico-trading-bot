@@ -5,6 +5,9 @@ on:
     paths:
       - .github/workflows/publish-world-preview.yml
       - site/world.html
+      - site/index.html
+      - site/classic.html
+      - site/manifest.webmanifest
       - site/sw.js
   workflow_dispatch:
 permissions:
@@ -27,6 +30,7 @@ jobs:
         run: |
           test -f site/index.html
           test -f site/world.html
+          test -f site/classic.html
           test -f site/data/world_paper.json
           python -m json.tool site/data/world_paper.json >/dev/null
       - uses: actions/upload-pages-artifact@v3
