@@ -1,0 +1,27 @@
+name: Comparer sorties du robot hybride
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.head_ref == 'research-hybrid-exit-10-20'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python hybrid_exit_research.py --self-test
+      - name: Comparaison historique, sans modification du portefeuille
+        run: python -u hybrid_exit_research.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hybrid-exit-results
+          path: |
+            hybrid_exit_results.json
+            hybrid_exit_equity.csv
+          retention-days: 30
