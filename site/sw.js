@@ -1,5 +1,5 @@
 // Cache minimal : l'appli s'ouvre hors ligne, les donnees se rafraichissent des qu'il y a du reseau.
-const SHELL = "nico-shell-world-v1";
+const SHELL = "nico-shell-world-v2";
 const FILES = ["./", "index.html", "world.html", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {
@@ -17,13 +17,13 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
-  if (url.pathname.endsWith("world_paper.json") || url.pathname.endsWith("latest.json") || url.pathname.endsWith("instruments.json") || url.pathname.endsWith("universe.json")) {
+  if (e.request.mode === "navigate" || url.pathname.endsWith("world.html") || url.pathname.endsWith("index.html") || url.pathname.endsWith("world_paper.json") || url.pathname.endsWith("latest.json") || url.pathname.endsWith("instruments.json") || url.pathname.endsWith("universe.json")) {
     // donnees : reseau d'abord, cache en secours
     e.respondWith(
       fetch(e.request)
         .then((r) => {
           const copy = r.clone();
-          caches.open(SHELL).then((c) => c.put(e.request, copy));
+          if (r.ok) caches.open(SHELL).then((c) => c.put(e.request, copy));
           return r;
         })
         .catch(() => caches.match(e.request))
