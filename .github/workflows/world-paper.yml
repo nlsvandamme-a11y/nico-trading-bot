@@ -1,22 +1,26 @@
-name: NICO World + actions (simulation)
+name: NICO World + actions (simulation privée gratuite)
 on:
   pull_request:
     branches: [main]
     paths:
       - world_paper.py
+      - free_feed.py
+      - private_world.py
       - test_world_paper.py
+      - test_free_world.py
       - smoke_world.py
       - site/world.html
-      - site/data/world_paper.json
+      - site/sw.js
       - .github/workflows/world-paper.yml
   schedule:
-    - cron: "15 7 * * 6"
-    - cron: "45 22 * * 1-5"
+    - cron: '45 22 * * 1-5' # séance close; vendredi : premier lot Europe
+    - cron: '15 7 * * 6'    # samedi : collecte Europe
+    - cron: '15 7 * * 0'    # dimanche : dernier lot + plan figé
   workflow_dispatch:
     inputs:
       mode:
         type: choice
-        options: [demo, weekend, daily]
+        options: [demo, diagnostic, stage, weekend, daily]
         default: demo
       retry_date:
         description: Date de séance à reprendre (AAAA-MM-JJ, facultatif)
@@ -34,12 +38,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-      - run: pip install -r requirements.txt exchange-calendars playwright
-      - run: python -m unittest test_world_paper -v
+          python-version: '3.12'
+      - run: pip install -r requirements.txt exchange-calendars cryptography playwright
+      - run: python -m unittest test_world_paper test_free_world -v
       - name: Vérifier les calendriers
-        run: python -c "import world_paper as w; from datetime import date; assert w.expected_sessions(date(2026,12,25))==set(); assert w.expected_sessions(date(2026,12,28))=={'eu','us'}"
-      - name: Vérifier le tableau de bord mobile
+        run: python -c "import world_paper as w; from datetime import date; assert w.expected_sessions(date(2027,1,1))==set(); assert w.expected_sessions(date(2027,1,4))=={'eu','us'}"
+      - name: Vérifier le tableau de bord mobile et le verrou privé
         if: github.event_name == 'pull_request' || github.event.inputs.mode == 'demo'
         run: |
           playwright install chromium --with-deps
@@ -50,58 +54,42 @@ jobs:
           name: preview-world-mobile
           path: world_preview.png
           retention-days: 7
-  source_diagnostic:
-    if: github.event_name == 'pull_request' || github.event.inputs.mode == 'demo'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: pip install -r requirements.txt
-      - name: Vérifier le flux DCAM (aucune cotation publiée)
-        run: |
-          python - <<'PYTHON'
-          import data
-          from datetime import date
-          from world_paper import ETF
-          hist=data.fetch_history(ETF)
-          assert data.valid_history(hist), "Flux DCAM indisponible ou invalide"
-          last=hist.index[-1].date()
-          assert 0<=(date.today()-last).days<=7, "Flux DCAM non récent"
-          print("DCAM : série OHLC exploitable, dernière séance",last)
-          PYTHON
   paper:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.event.inputs.mode != 'demo' && vars.NICO_WORLD_PAPER_ENABLED == 'true'
+    # Aucun flux ni secret utilisé dans une PR. Le diagnostic manuel ne simule aucun ordre.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.event.inputs.mode != 'demo' && (github.event.inputs.mode == 'diagnostic' || vars.NICO_FREE_PAPER_ENABLED == 'true')
     needs: tests
     runs-on: ubuntu-latest
+    timeout-minutes: 145
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-      - run: pip install -r requirements.txt exchange-calendars
-      - name: Simuler sans ordre réel
+          python-version: '3.12'
+      - run: pip install -r requirements.txt exchange-calendars cryptography
+      - name: Simuler en privé depuis les API gratuites (aucun ordre réel)
         env:
           MODE: ${{ github.event.inputs.mode }}
           SCHEDULE: ${{ github.event.schedule }}
           RETRY_DATE: ${{ github.event.inputs.retry_date }}
+          TWELVE_DATA_KEY: ${{ secrets.TWELVE_DATA_KEY }}
+          EODHD_KEY: ${{ secrets.EODHD_KEY }}
+          NICO_PRIVATE_PASSWORD: ${{ secrets.NICO_PRIVATE_PASSWORD }}
         run: |
-          if [ "$SCHEDULE" = "45 22 * * 1-5" ]; then MODE=daily
-          elif [ -z "$MODE" ]; then MODE=weekend; fi
-          if [ -n "$RETRY_DATE" ]; then python world_paper.py "$MODE" --retry-date "$RETRY_DATE"
-          else python world_paper.py "$MODE"; fi
-      - name: Sauvegarder exclusivement le compte fictif World
+          case "$SCHEDULE" in
+            '45 22 * * 1-5') MODE=daily ;;
+            '15 7 * * 6') MODE=stage ;;
+            '15 7 * * 0') MODE=weekend ;;
+          esac
+          if [ -n "$RETRY_DATE" ]; then python private_world.py "$MODE" --retry-date "$RETRY_DATE"
+          else python private_world.py "$MODE"; fi
+      - name: Sauvegarder exclusivement les deux fichiers chiffrés
         run: |
-          git config user.name "nico-bot"
-          git config user.email "nico-bot@users.noreply.github.com"
-          git add world_paper_state.json site/data/world_paper.json
-          git diff --cached --quiet || git commit -m "NICO World : simulation fictive"
+          git config user.name 'nico-bot'
+          git config user.email 'nico-bot@users.noreply.github.com'
+          git add world_private.enc.json site/data/world_private.json
+          git diff --cached --quiet || git commit -m 'NICO World : état privé chiffré'
           git push
       - uses: actions/upload-pages-artifact@v3
         with:
