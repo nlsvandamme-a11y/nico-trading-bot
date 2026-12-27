@@ -14,13 +14,16 @@ def quote(p,low=None,high=None,close=None):
             "close":p if close is None else close,"fx":1.}
 def row(t="AAPL", price=100., regime="favorable",monthly=True,target=125., atr=8.):
     return {"ticker":t,"score":95.,"regime":regime,"monthly_ok":monthly,"trend_ok":True,
-            "etf":False,"in_universe":True,"fx":1.,"f":{"price":price,"price_eur":price,"atr_eur":atr,
+            "etf":False,"in_universe":True,"primary_index":"CAC 40" if t.endswith(".PA") else "Nasdaq-100","fx":1.,"f":{"price":price,"price_eur":price,"atr_eur":atr,
                "sma40":80.,"rsi":65.,"target":{"target_local":target,"method":"résistance"}}}
 def empty_plan(st,cutoff=FRI):
     st["plan"]={"cutoff":str(cutoff),"orders":[],"pending":[]}
     return st
-def plan(st,rows,ready=True,cutoff=FRI):
-    st["plan"]=w.make_plan(st,rows,{"entry_data_ok":ready},cutoff)
+def scan(ready=True,markets=None):
+    if markets is None:markets={i:ready for i in w.universe.INDEXES}
+    return {"entry_data_ok":any(markets.values()),"market_ready":markets}
+def plan(st,rows,ready=True,cutoff=FRI,markets=None):
+    st["plan"]=w.make_plan(st,rows,scan(ready,markets),cutoff)
     return st["plan"]["pending"]
 
 class WorldPaperTests(unittest.TestCase):
@@ -85,6 +88,48 @@ class WorldPaperTests(unittest.TestCase):
         self.assertEqual(scan["filter_audit"]["tendance"],1)
         self.assertEqual(sum(scan["filter_audit"].values()),len(rows))
         self.assertEqual(config.MIN_TECH_UPSIDE,.20)
+    def test_regional_coverage_allows_only_ready_primary_index(self):
+        markets={"S&P 500":True,"Nasdaq-100":True,"CAC 40":False}
+        st=w.new_state()
+        rows=[{**row("AI.PA"),"score":100.},row("AAPL"),{**row("XOM"),"primary_index":"S&P 500"}]
+        orders=plan(st,rows,markets=markets)
+        self.assertEqual(len(orders),1)
+        self.assertEqual(orders[0]["ticker"],"AAPL")
+        self.assertEqual(st["plan"]["scan"]["data_blocked_candidates"],1)
+        self.assertEqual(st["plan"]["scan"]["admissible"],2)
+        markets["Nasdaq-100"]=False
+        orders=plan(st,rows,markets=markets)
+        self.assertEqual([o["ticker"] for o in orders],["XOM"])
+        self.assertEqual(st["plan"]["scan"]["data_blocked_candidates"],2)
+        self.assertFalse(plan(st,[row("UNKNOWN")|{"primary_index":None}],markets=markets))
+    def test_regional_block_keeps_sell_orders(self):
+        st=w.new_state();plan(st,[row("AI.PA")])
+        w.apply_session(st,MON,{"AI.PA":quote(100.)},quote(100.),{"eu","us"})
+        orders=plan(st,[row("AI.PA",price=85.,target=120.),row("AAPL")],
+                    markets=dict.fromkeys(w.universe.INDEXES,False),cutoff=date(2027,1,1))
+        self.assertEqual([(o["side"],o["ticker"]) for o in orders],[("SELL","AI.PA")])
+    def test_rank_market_coverage_and_reference_guards(self):
+        members={"AAPL":{"kind":"stock","indices":["S&P 500","Nasdaq-100"]},
+                 "XOM":{"kind":"stock","indices":["S&P 500"]},
+                 "NVDA":{"kind":"stock","indices":["Nasdaq-100"]},
+                 "AI.PA":{"kind":"stock","indices":["CAC 40"]}}
+        feature={"price":100.,"sma20":95.,"sma40":90.,"rsi":65.,"macd_hist":1.,
+                 "high20":99.,"volume_ratio":1.4,"atr":5.}
+        hist={t:feature for t in (set(members)-{"AI.PA"})|{config.BENCHMARK_US,config.BENCHMARK_NDX}}
+        with patch.object(w.data,"valid_history",side_effect=lambda f:f is not None),             patch.object(w.indicators,"technical_features",side_effect=lambda f,cutoff:f),             patch.object(w.wr,"market_regime",side_effect=lambda f:"favorable" if f else "inconnu"),             patch.object(w.scoring,"momentum_score",side_effect=lambda f,b:95. if b else None),             patch.object(w,"monthly_ok",return_value=True),patch.object(w.universe,"fresh",return_value=True) as fresh:
+            rows,summary=w.rank(hist,members,{},FRI,{"EUR":1.,"USD":.9})
+            self.assertEqual(summary["market_ready"],{"S&P 500":True,"Nasdaq-100":True,"CAC 40":False})
+            self.assertTrue(summary["entry_data_ok"])
+            self.assertEqual(summary["coverage"]["CAC 40"],0.)
+            self.assertEqual(next(r for r in rows if r["ticker"]=="AAPL")["primary_index"],"Nasdaq-100")
+            hist.pop(config.BENCHMARK_NDX)
+            _,summary=w.rank(hist,members,{},FRI,{"EUR":1.,"USD":.9})
+            self.assertTrue(summary["market_ready"]["S&P 500"])
+            self.assertFalse(summary["market_ready"]["Nasdaq-100"])
+            fresh.return_value=False
+            _,summary=w.rank(hist,members,{},FRI,{"EUR":1.,"USD":.9})
+            self.assertFalse(summary["entry_data_ok"])
+            self.assertFalse(any(summary["market_ready"].values()))
     def test_guard_does_not_liquidate_etf(self):
         st=empty_plan(w.new_state())
         w.apply_session(st,MON,{},quote(100.,close=85.),{"eu","us"})
@@ -101,7 +146,7 @@ class WorldPaperTests(unittest.TestCase):
         self.assertTrue(pos["half_taken"])
         self.assertIn("+10 %",st["trades"][-1]["why"])
         old_stop=pos["stop"]
-        w.make_plan(st,[row(price=120.,atr=2.,target=160.)],{"entry_data_ok":True},date(2027,1,1))
+        w.make_plan(st,[row(price=120.,atr=2.,target=160.)],scan(),date(2027,1,1))
         self.assertGreater(pos["stop"],old_stop)
     def test_missing_data_does_not_mutate(self):
         st=w.new_state();plan(st,[row()]);before=copy.deepcopy(st)
