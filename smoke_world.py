@@ -43,7 +43,7 @@ def main():
             assert not errors,errors
             # Chiffrement Python → déchiffrement WebCrypto, sans donnée de marché.
             password="TestOnly-NotARealPassword-12345"
-            d=report(new_state());d["feed_status"]="Diagnostic de test synthétique";d["equity"]=20123.45
+            d=report(new_state());d["feed_status"]="Diagnostic de test synthétique";d["equity"]=20123.45;d["phase"]="official";d["pilot_archive"]={"sessions":4,"equity":19900.,"perf":-.005}
             (root/"data/world_private.json").write_text(json.dumps(seal(d,password,"nico-report-v1")))
             page.get_by_role("button",name="Actualiser les données").click()
             page.get_by_label("Mot de passe privé NICO").wait_for()
@@ -56,6 +56,8 @@ def main():
             page.wait_for_function("document.querySelector('#privatemessage').textContent.includes('synthétique')")
             assert page.locator("#privatecontent").is_visible()
             assert "123,45" in page.locator("#equity").inner_text()
+            assert "Test officiel" in page.locator("#phaseheading").inner_text()
+            assert "Rodage archivé : 4" in page.locator("#pilotarchive").inner_text()
             page.get_by_role("button",name="Verrouiller").click()
             page.get_by_label("Mot de passe privé NICO").wait_for()
             assert not page.locator("#privatecontent").is_visible()
