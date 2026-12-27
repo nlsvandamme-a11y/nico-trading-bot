@@ -1,0 +1,117 @@
+"""Orchestration privée de la simulation (aucun courtier, aucune cotation claire sur Pages)."""
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from unittest.mock import patch
+import argparse, base64, json, os, copy, sys
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+from cryptography.hazmat.primitives import hashes
+import world_paper as w, free_feed as f, data, run, indicators
+
+ITERATIONS=600_000
+STATE=Path('world_private.enc.json')
+PUBLIC=Path('site/data/world_private.json')
+START_NOT_BEFORE=date(2027,1,1)
+
+def b64(b):return base64.b64encode(b).decode('ascii')
+def unb(s):return base64.b64decode(s,validate=True)
+def key(password,salt):
+    if len(password)<24:raise ValueError('Mot de passe privé de 24 caractères aléatoires minimum')
+    return PBKDF2HMAC(algorithm=hashes.SHA256(),length=32,salt=salt,iterations=ITERATIONS).derive(password.encode('utf-8'))
+def seal(value,password,purpose):
+    salt=os.urandom(16);nonce=os.urandom(12)
+    plain=json.dumps(value,ensure_ascii=False,allow_nan=False,separators=(',',':')).encode('utf-8')
+    enc=AESGCM(key(password,salt)).encrypt(nonce,plain,purpose.encode('ascii'))
+    return {'version':'nico-private-v1','kdf':'PBKDF2-SHA256','iterations':ITERATIONS,'salt':b64(salt),'nonce':b64(nonce),'ciphertext':b64(enc)}
+def unseal(obj,password,purpose):
+    if obj.get('version')!='nico-private-v1' or obj.get('iterations')!=ITERATIONS or obj.get('kdf')!='PBKDF2-SHA256':raise ValueError('Format privé non reconnu')
+    return json.loads(AESGCM(key(password,unb(obj['salt']))).decrypt(unb(obj['nonce']),unb(obj['ciphertext']),purpose.encode('ascii')))
+def make_box():return {'paper':w.new_state(),'quota':{},'europe':{},'validated':False,'status':'En attente de diagnostic des sources'}
+def read_box(password,path=STATE):
+    if path.exists():return unseal(json.loads(path.read_text()),password,'nico-state-v1')
+    return make_box()
+def save_box(box,password,state_path=STATE,public_path=PUBLIC):
+    # Ni les prix, ni les positions, ni les résultats, ni les quotas ne sont publics en clair.
+    report={**w.report(box['paper']),'feed_status':box['status'],'feed_validated':box['validated'],'feed_source':'Twelve Data Basic / EODHD Free','history_note':'Historique EODHD limité à un an et enrichi progressivement. Twelve Data ajusté des splits ; dividendes non réinvestis pour les actions US. Résultats non directement comparables au backtest.'}
+    a=seal(box,password,'nico-state-v1');b=seal(report,password,'nico-report-v1')
+    w.save_json(state_path,a);w.save_json(public_path,b)
+
+def diagnose(feed,box,today):
+    cutoff=today-timedelta(days=1)
+    # DCAM et CAC, benchmark américain et change. Diagnostic léger, sans ordre.
+    syms=['DCAM.PA',w.config.BENCHMARK_CAC]
+    feed.stage(syms,cutoff,max_calls=2)
+    us=feed.td(['SPY','QQQ'],cutoff-timedelta(days=365*2),cutoff)
+    ok=all(f.fresh(feed.eu_hist(t),t,cutoff) for t in syms) and all(f.fresh(us.get(t),t,cutoff) for t in ('SPY','QQQ')) and feed.fx_rate('USD',cutoff) is not None
+    box['validated']=bool(ok)
+    box['status']='Diagnostic des quatre références et du change réussi' if ok else 'Diagnostic incomplet : aucune activation de la simulation'
+    return ok
+
+def run_mode(mode,box,feed,today,retry=None):
+    state=box['paper'];hold=state['positions']; cutoff=indicators.last_closed_friday(today)
+    # Ne jamais reprendre une simulation préexistante à partir d'une source différente.
+    if state['end'] and today>date.fromisoformat(state['end']):
+        box['status']='Test de 91 jours terminé';return
+    if mode=='diagnostic':diagnose(feed,box,today);return
+    if not box['validated']:
+        if not diagnose(feed,box,today):return
+    if mode=='daily':
+        session=retry or today
+        if state['plan'] and session>=date.fromisoformat(state['start']):
+            before=copy.deepcopy(state)
+            try:
+                with patch.object(run,'get_session',feed.session):
+                    # Enchaîner les séances manquantes avec leur plan d'origine; jamais un nouveau plan rétrospectif.
+                    for missing in w.missing_sessions(state,session):
+                        w.daily(state,date.fromisoformat(missing))
+                    w.daily(state,session)
+                box['status']='Séance contrôlée · '+str(session)
+            except Exception:
+                box['paper']=before;box['status']='Séance non traitée : prix incomplets ou plan périmé. Reprise dans l’ordre nécessaire.'
+                return
+        if retry:return
+        if today.weekday()!=4 and (state['plan'] or today>=START_NOT_BEFORE):return
+        # Vendredi soir : première collecte de la clôture hebdomadaire.
+        # En phase préparatoire, amorçage des historiques sans achat.
+        seed=today.weekday()!=4
+        end=today
+        feed.stage(f.eu_symbols(today+timedelta(days=3),hold),end,seed=seed,max_calls=19)
+        box['status']='Collecte européenne préparatoire (aucun nouvel ordre)';return
+    if mode not in ('stage','weekend'):raise ValueError('Mode invalide')
+    if today.weekday() not in (5,6):raise ValueError('Collecte de week-end uniquement')
+    target=f.eu_symbols(cutoff+timedelta(days=3),hold)
+    feed.stage(target,cutoff,max_calls=20)
+    count=sum(f.fresh(feed.eu_hist(t),t,cutoff) for t in target)
+    box['status']=f'Collecte Europe : {count}/{len(target)} historiques récents'
+    if mode=='stage' or cutoff<START_NOT_BEFORE:return
+    if not f.fresh(feed.eu_hist(w.ETF),w.ETF,cutoff):
+        box['status']='ETF DCAM indisponible : démarrage suspendu';return
+    if state['plan'] and state['plan']['cutoff']==str(cutoff):return
+    before=copy.deepcopy(state)
+    try:
+        with patch.object(run,'get_session',feed.session):
+            for missing in w.missing_sessions(state,today):
+                w.daily(state,date.fromisoformat(missing))
+        with patch.object(data,'fetch_histories',feed.fetch_histories),patch.object(data,'fx_rate',feed.fx_rate):w.weekly(state,today)
+        scan=state['plan']['scan'];box['status']='Plan hebdomadaire figé · '+('couverture suffisante' if scan['entry_data_ok'] else 'achats actions suspendus (couverture/historique insuffisants)')
+    except Exception:
+        box['paper']=before;box['status']='Plan non figé : source ou séances antérieures incomplètes'
+
+def main():
+    parser=argparse.ArgumentParser();parser.add_argument('mode',choices=['diagnostic','daily','stage','weekend']);parser.add_argument('--retry-date',type=date.fromisoformat);args=parser.parse_args()
+    password=os.environ.get('NICO_PRIVATE_PASSWORD','');td=os.environ.get('TWELVE_DATA_KEY','');eod=os.environ.get('EODHD_KEY','')
+    if not(td and eod and len(password)>=24):print('Configuration requise : deux clés API et mot de passe privé aléatoire (24 caractères minimum).');return 2
+    now=datetime.now(timezone.utc);today=now.date()
+    if args.retry_date and (args.mode!='daily' or args.retry_date>today):print('Date de reprise invalide.');return 2
+    if args.mode=='daily' and not args.retry_date and now.hour<22:print('Attendre la clôture de la séance (22 h UTC).');return 2
+    # Évite toute réinitialisation d'un état existant si le mot de passe a changé.
+    try:box=read_box(password)
+    except Exception:print('État chiffré inaccessible. Aucun fichier modifié.');return 2
+    feed=f.FreeFeed(box,td,eod,now)
+    try:run_mode(args.mode,box,feed,today,args.retry_date)
+    except Exception:box['status']='Traitement interrompu en sécurité : source/paramètres indisponibles'
+    # Seul le ciphertext est transmis à GitHub. Les messages du fournisseur ne sortent pas.
+    save_box(box,password)
+    print('Traitement privé terminé. État chiffré sauvegardé; consulter le tableau de bord privé.')
+    return 0
+if __name__=='__main__':sys.exit(main())
