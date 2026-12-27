@@ -1,5 +1,6 @@
 """Simulation prospective World + actions, séparée du portefeuille V8.
-Reprend le scénario world_reserve_global_guard du PR #17. Aucun courtier."""
+Reprend le scénario world_reserve_global_guard du PR #17, avec contrôle
+de couverture indépendant par indice. Aucun courtier."""
 from contextlib import contextmanager, ExitStack
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -73,8 +74,9 @@ def rank(histories,members,held,cutoff,rates):
     stocks={t:r for t,r in members.items() if r["kind"]=="stock"}
     tickers=sorted(set(stocks)|set(held))
     refs={t:wr.benchmark_ticker(t,members) for t in tickers}
+    index_refs=dict(zip(universe.INDEXES,(config.BENCHMARK_US,config.BENCHMARK_NDX,config.BENCHMARK_CAC)))
     features={t:indicators.technical_features(histories.get(t),cutoff) if data.valid_history(histories.get(t)) else None
-              for t in set(tickers)|set(refs.values())}
+              for t in set(tickers)|set(refs.values())|set(index_refs.values())}
     rows=[]
     missing_data=dict.fromkeys(("historique_absent","historique_insuffisant","change_indisponible"),0)
     for t in tickers:
@@ -88,7 +90,8 @@ def rank(histories,members,held,cutoff,rates):
         score=(65*tech+15*mom)/80 if mom is not None else None
         rows.append(dict(ticker=t,f={**f,"price_eur":f["price"]*fx,"atr_eur":f["atr"]*fx},
                          score=score,tech=tech,momentum=mom,fx=fx,regime=wr.market_regime(b),
-                         trend_ok=trend(f),monthly_ok=monthly_ok(histories[t],cutoff),in_universe=t in stocks,etf=False))
+                         trend_ok=trend(f),monthly_ok=monthly_ok(histories[t],cutoff),in_universe=t in stocks,etf=False,
+                         primary_index=universe.primary_index(t,members)))
     rows.sort(key=lambda r:(-(r["score"] if r["score"] is not None else -1),r["ticker"]))
     scanned={r["ticker"] for r in rows}
     coverage_counts={idx:{"scanned":sum(t in scanned for t,r in stocks.items() if idx in r["indices"]),
@@ -96,12 +99,17 @@ def rank(histories,members,held,cutoff,rates):
     coverage={idx:n["scanned"]/max(1,n["requested"]) for idx,n in coverage_counts.items()}
     universe_fresh=universe.fresh(cutoff+timedelta(days=3))
     benchmarks={idx:{"available":features.get(t) is not None,"regime":wr.market_regime(features.get(t))}
-                for idx,t in zip(universe.INDEXES,(config.BENCHMARK_US,config.BENCHMARK_NDX,config.BENCHMARK_CAC))}
-    ready=bool(universe_fresh and all(x>=config.MIN_SCAN_COVERAGE for x in coverage.values())
-               and all(x["available"] for x in benchmarks.values()))
+                for idx,t in index_refs.items()}
+    # Un indice indisponible ne doit pas interdire les autres. La composition
+    # datée reste un garde-fou commun ; le benchmark primaire reste inchangé.
+    market_ready={idx:bool(universe_fresh and coverage_counts[idx]["requested"]>0
+                           and coverage[idx]>=config.MIN_SCAN_COVERAGE and benchmarks[idx]["available"])
+                  for idx in universe.INDEXES}
+    ready=any(market_ready.values())
     return rows,{"requested":len(stocks),"scanned":len(scanned&set(stocks)),"coverage":coverage,"entry_data_ok":ready,
                  "coverage_counts":coverage_counts,"minimum_coverage":config.MIN_SCAN_COVERAGE,
-                 "universe_fresh":universe_fresh,"benchmarks":benchmarks,"missing_data":missing_data}
+                 "universe_fresh":universe_fresh,"benchmarks":benchmarks,"missing_data":missing_data,
+                 "market_ready":market_ready}
 
 def market_scan(cutoff,held):
     members=universe.members(cutoff+timedelta(days=3))
@@ -147,7 +155,7 @@ def engine(state):
 
 def filter_audit(rows):
     """Diagnostic en lecture seule sous les paramètres temporaires du mode World.
-    Premier critère bloquant, avant les limites dynamiques et le blocage global.
+    Premier critère bloquant, avant les limites dynamiques et le contrôle de couverture.
     """
     counts=dict.fromkeys(("indice","mensuel","tendance","objectif_absent","potentiel_insuffisant",
                           "score_absent","score_insuffisant","taille","admissible"),0)
@@ -163,8 +171,13 @@ def make_plan(state,rows,summary,cutoff):
     eq=value(state,prices)
     with engine(state):
         audit=filter_audit(rows)
-        eligible,cap=wr.entry_policy(rows,{"status":"non renseigné"})
+        # Filtrer uniquement les entrées, jamais les sorties ni le suivi des stops.
+        # Un titre à double appartenance suit son benchmark primaire (Nasdaq).
+        ready_markets=summary.get("market_ready",{})
+        covered=[r for r in rows if ready_markets.get(r.get("primary_index")) is True]
+        eligible,cap=wr.entry_policy(covered,{"status":"non renseigné"})
         if not summary["entry_data_ok"]:eligible,cap=[],0
+        data_blocked=audit["admissible"]-filter_audit(covered if summary["entry_data_ok"] else [])["admissible"]
         picks=wr.build_portfolio([capped(r) for r in eligible if r.get("monthly_ok") and r["ticker"]!=ETF])
         resized=[];limits={}
         for p in picks:
@@ -177,7 +190,7 @@ def make_plan(state,rows,summary,cutoff):
         finally:state["cash"]=cash;state.pop("_virtual_cash",None)
         orders=[{**o,"line_budget":limits[o["ticker"]]} if o["side"]=="BUY" else o for o in orders]
         pf.trail_stops(state,{r["ticker"]:r["f"]["atr_eur"] for r in rows},prices,after_partial_only=True)
-    return {"cutoff":str(cutoff),"orders":orders,"pending":orders.copy(),"scan":{**summary,"admissible":len(resized),"filter_audit":audit},
+    return {"cutoff":str(cutoff),"orders":orders,"pending":orders.copy(),"scan":{**summary,"admissible":len(resized),"filter_audit":audit,"data_blocked_candidates":data_blocked},
             "candidates":[{"ticker":r["ticker"],"score":r["score"],"rsi":r["f"]["rsi"],"target_upside":r["f"]["target"]["target_local"]/r["f"]["price"]-1,"regime":r["regime"]} for r in resized]}
 
 def buffer_for(pending,day):
