@@ -66,6 +66,15 @@ def main():
             assert "CAC 40 : couverture insuffisante" in page.locator("#scanreason").inner_text()
             assert "Filtre mensuel non validé" in page.locator("#filteraudit").inner_text()
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            assert "Plan déjà figé avec le contrôle global" in page.locator("#coverage").inner_text()
+            page.evaluate("""render({...current,plan:{...current.plan,scan:{...current.plan.scan,
+              entry_data_ok:true,market_ready:{"CAC 40":false,"S&P 500":true},
+              admissible:1,data_blocked_candidates:1}}})""")
+            assert "Marchés partiellement disponibles" in page.locator("#plan").inner_text()
+            assert "Marchés exploitables : S&P 500" in page.locator("#scanreason").inner_text()
+            assert "Entrées suspendues sur CAC 40" in page.locator("#scanreason").inner_text()
+            assert "Candidats techniques écartés" in page.locator("#filteraudit").inner_text()
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             # Funding and post-execution scenarios use only the already decrypted report.
             page.evaluate("etfPreview({...current,cash:0,etf_qty:100,etf_value:20000},{...current.plan,pending:[{side:'BUY',qty:10,reference_price:100}]})")
             assert "vente fictive envisagée" in page.locator("#etfplan").inner_text()
