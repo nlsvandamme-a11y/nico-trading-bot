@@ -1,0 +1,25 @@
+name: Monthly filter - proportional risk
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  proportional:
+    if: github.head_ref == 'research-monthly-proportional-risk'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python monthly_proportional_risk_research.py --self-test
+      - name: Replay proportional line risks and three aggregate risk ceilings
+        run: python -u monthly_proportional_risk_research.py --yahoo --output monthly_proportional_risk_result.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: monthly-proportional-risk-agregats
+          path: monthly_proportional_risk_result.json
+          retention-days: 7
