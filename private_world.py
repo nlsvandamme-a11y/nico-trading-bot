@@ -117,7 +117,15 @@ def run_mode(mode,box,feed,today,retry=None):
         with patch.object(data,'fetch_histories',feed.fetch_histories),patch.object(data,'fx_rate',feed.fx_rate):w.weekly(state,today)
         if phase=='pilot':
             state['end']=str(PILOT_END)
-        scan=state['plan']['scan'];box['status']=('Plan de rodage figé' if phase=='pilot' else 'Plan du test officiel figé')+' · '+('couverture suffisante' if scan['entry_data_ok'] else 'achats actions suspendus (couverture/historique insuffisants)')
+        scan=state['plan']['scan']
+        markets=scan.get('market_ready',{})
+        if not scan['entry_data_ok']:
+            coverage_status='achats actions suspendus (couverture/historique insuffisants)'
+        elif markets and not all(markets.values()):
+            coverage_status='marchés exploitables : '+', '.join(i for i,ok in markets.items() if ok)
+        else:
+            coverage_status='couverture suffisante'
+        box['status']=('Plan de rodage figé' if phase=='pilot' else 'Plan du test officiel figé')+' · '+coverage_status
     except Exception:
         box[phase]=before;box['status']='Plan non figé : source ou séances antérieures incomplètes'
 
