@@ -318,24 +318,71 @@ Le compte antérieur reste inchangé.
   pour une séance passée. Une erreur de données ne produit pas de performance
   fictive. La simulation ne continue pas après 91 jours sans nouvelle décision.
 
-### Validation et activation (non activé par défaut)
+### Activation : remplacée par le mode privé gratuit
 
-1. Lire et valider la PR ; vérifier les tests locaux et GitHub, la disponibilité
-   des données et les droits de publication. Les pages de la PR ne sont pas
-   publiées sur GitHub Pages et le compte existant n'est pas touché.
-2. Après fusion autorisée, dans Settings → Secrets and variables → Actions →
-   Variables du dépôt, définir `NICO_WORLD_PAPER_ENABLED=true`. Cette variable
-   est indépendante de `NICO_PAPER_TRADING_ENABLED`. Le workflow
-   **NICO World + actions (simulation)** traite le samedi 07:15 UTC et les
-   séances en semaine 22:45 UTC, ou peut être déclenché manuellement avec
-   `weekend` un samedi/dimanche. Laisser désactivé si droits de données non validés.
-3. En cas d'échec de source, utiliser le workflow `daily` et le champ
-   `retry_date` (AAAA-MM-JJ) pour reprendre la séance du plan courant.
-   Les fichiers `world_paper_state.json` et `site/data/world_paper.json`
-   sont les seuls persistés ; aucun ordre réel.
-4. Le test démarre avec la première ouverture simulée ; comparer ensuite
-   les rendements nets des frais et le risque sur exactement les mêmes dates.
-   Trois mois constituent un test de fonctionnement, pas de preuve de surperformance.
+L'ancien workflow Yahoo et la variable `NICO_WORLD_PAPER_ENABLED` ne doivent
+plus être utilisés. Voir le protocole « NICO World : installation gratuite et
+privée » ci-dessous. Trois mois testent le fonctionnement, pas la preuve de
+surperformance. Le compte existant reste inchangé.
 
 Tests : `python -m unittest test_world_paper -v` ; aperçu mobile :
 `pip install playwright && playwright install chromium && python smoke_world.py`.
+
+## NICO World : installation gratuite et privée (janvier 2027)
+
+Le flux prospectif n'utilise plus Yahoo Finance. L'ancien robot V8 et ses
+fichiers demeurent distincts. **Ne pas réactiver son ancienne variable.**
+
+1. Créer soi-même les comptes **Twelve Data Basic** (US/Forex, 800 crédits/jour,
+   8/minute) et **EODHD Free** (Europe/DCAM, 20 appels/jour, historique 1 an),
+   accepter leurs conditions de recherche/simulation individuelle et vérifier
+   que le compte autorise l'usage privé. Aucune offre payante ni moyen de paiement.
+2. Dans Settings → Secrets and variables → Actions → New repository secret,
+   enregistrer `TWELVE_DATA_KEY`, `EODHD_KEY` et `NICO_PRIVATE_PASSWORD`.
+   Pour le dernier, créer un mot de passe aléatoire **au moins 24 caractères**
+   dans un gestionnaire de mots de passe et le conserver. Ne jamais le poster
+   dans une issue, une PR, un fichier, un chat, ni partager l'accès. Ce n'est
+   pas un mot de passe du courtier. Le chargement du tableau sur GitHub Pages
+   ne renvoie pas le mot de passe: le déchiffrement se fait sur l'appareil.
+3. Dans Actions → NICO World + actions (simulation privée gratuite) → Run workflow,
+   mode `diagnostic`. Le diagnostic contrôle DCAM, CAC 40, SPY, QQQ et EUR/USD.
+   Consulter le résultat dans l'application avec le mot de passe. Il ne valide
+   pas à lui seul tous les titres. Si réussi, ajouter la variable de dépôt
+   `NICO_FREE_PAPER_ENABLED=true` (pas un secret) pour activer les horaires.
+   Sans cette variable, aucun traitement automatique. Pour suspendre, la mettre
+   à `false`. Le test ne peut commencer avant le plan de la semaine du 01/01/2027.
+4. Du lundi au jeudi avant départ, amorçage des historiques européens. Vendredi
+   après la clôture, samedi, dimanche : collecte EODHD répartie; dimanche, gel du
+   plan et scan US dans les limites de l'API (environ 75 minutes). La collecte
+   du vendredi et du samedi peut être incomplète; le plan n'utilise que des
+   séances arrêtées à la date prévue. Quota volontairement partagé par toutes les
+   opérations. Ne pas utiliser en parallèle la même clé pour un autre système.
+   Lundi 04/01/2027 = première séance possible, si DCAM et données valides.
+5. Mêmes filtres de sélection et seuil de couverture par indice 85 %, pas de
+   signal inventé. Si la profondeur d'historique (53 semaines minimum, objectif
+   technique pouvant utiliser jusqu'à 104) n'est pas atteinte, les nouveaux
+   achats actions sont suspendus. EODHD ne fournit qu'un an gratuitement :
+   stockage progressif des historiques dans un état chiffré, recouvrement contrôlé.
+   Twelve Data ajuste les splits, pas automatiquement tous les dividendes :
+   la simulation prospective avec ces sources n'est pas une reproduction exacte
+   du backtest. Le changement de fournisseur devra être quantifié sur un test séparé.
+   Si composition de l'univers trop ancienne (45 jours), entrées suspendues;
+   actualiser la liste sourcée périodiquement. Si une séance échoue, relancer
+   `daily` avec la date manquante, dans l'ordre et avec le plan original.
+6. Deux fichiers seulement sont enregistrés par le workflow : `world_private.enc.json`
+   (historique Europe, état du moteur et quotas) et `site/data/world_private.json`
+   (tableau privé). Chiffrement AES-256-GCM, dérivation PBKDF2-SHA256 600 000 tours,
+   sels et nonces aléatoires. Le dépôt Pages est public : seul le texte chiffré
+   y est accessible. Ne pas rendre les données ni résultats lisibles à un tiers;
+   pas d'artefact de données de marché, pas de cotes en logs. Garder la clé de
+   déchiffrement privée et robuste. Si le mot de passe est perdu, la simulation
+   chiffrée ne peut être restaurée. Ne jamais le changer sans procédure de migration.
+   Le site public conserve uniquement l'état initial et les anciens comparatifs,
+   aucun nouveau cours ni résultat clair. Le tableau est déverrouillé en mémoire
+   sur ton iPhone; il se verrouille en fermant/rechargeant la page. Les sources
+   ne sont appelées que par Actions et les clés API ne sont jamais dans le JS.
+
+Les clés et le mot de passe sont nécessaires avant la validation réelle. Les
+unit tests et le test mobile utilisent exclusivement des données synthétiques.
+Les plans gratuits peuvent changer; l'autonomie dépend de leur couverture et
+contrôles. Inutile de déposer des fonds ou de connecter un courtier.
