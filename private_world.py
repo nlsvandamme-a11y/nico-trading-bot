@@ -11,6 +11,9 @@ import world_paper as w, free_feed as f, data, run, indicators
 ITERATIONS=600_000
 STATE=Path('world_private.enc.json')
 PUBLIC=Path('site/data/world_private.json')
+PILOT_START=date(2026,12,28)
+PILOT_END=date(2027,1,3)
+OFFICIAL_START=date(2027,1,4)
 START_NOT_BEFORE=date(2027,1,1)
 
 def b64(b):return base64.b64encode(b).decode('ascii')
@@ -26,13 +29,22 @@ def seal(value,password,purpose):
 def unseal(obj,password,purpose):
     if obj.get('version')!='nico-private-v1' or obj.get('iterations')!=ITERATIONS or obj.get('kdf')!='PBKDF2-SHA256':raise ValueError('Format privé non reconnu')
     return json.loads(AESGCM(key(password,unb(obj['salt']))).decrypt(unb(obj['nonce']),unb(obj['ciphertext']),purpose.encode('ascii')))
-def make_box():return {'paper':w.new_state(),'quota':{},'europe':{},'validated':False,'status':'En attente de diagnostic des sources'}
+def make_box():return {'paper':w.new_state(),'pilot':w.new_state(),'quota':{},'europe':{},'validated':False,'status':'En attente de diagnostic des sources'}
 def read_box(password,path=STATE):
     if path.exists():return unseal(json.loads(path.read_text()),password,'nico-state-v1')
     return make_box()
-def save_box(box,password,state_path=STATE,public_path=PUBLIC):
+def save_box(box,password,state_path=STATE,public_path=PUBLIC,on=None):
     # Ni les prix, ni les positions, ni les résultats, ni les quotas ne sont publics en clair.
-    report={**w.report(box['paper']),'feed_status':box['status'],'feed_validated':box['validated'],'feed_source':'Twelve Data Basic / EODHD Free','history_note':'Historique EODHD limité à un an et enrichi progressivement. Twelve Data ajusté des splits ; dividendes non réinvestis pour les actions US. Résultats non directement comparables au backtest.'}
+    on=on or datetime.now(timezone.utc).date()
+    pilot=box.setdefault('pilot',w.new_state())
+    pilot_phase=on<OFFICIAL_START
+    report={**w.report(pilot if pilot_phase else box['paper']),'feed_status':box['status'],'feed_validated':box['validated'],'feed_source':'Twelve Data Basic / EODHD Free','history_note':'Historique EODHD limité à un an et enrichi progressivement. Twelve Data ajusté des splits ; dividendes non réinvestis pour les actions US. Résultats non directement comparables au backtest.'}
+    report.update(phase='pilot' if pilot_phase else 'official',
+                  pilot_start=str(PILOT_START),pilot_end=str(PILOT_END),
+                  official_start=str(OFFICIAL_START),
+                  official_plan_ready=bool(box['paper']['plan']),
+                  pilot_archive={'as_of':w.report(pilot)['as_of'],'sessions':len(pilot['processed']),
+                                 'equity':w.value(pilot),'perf':w.report(pilot)['perf']})
     a=seal(box,password,'nico-state-v1');b=seal(report,password,'nico-report-v1')
     w.save_json(state_path,a);w.save_json(public_path,b)
 
@@ -48,10 +60,16 @@ def diagnose(feed,box,today):
     return ok
 
 def run_mode(mode,box,feed,today,retry=None):
-    state=box['paper'];hold=state['positions']; cutoff=indicators.last_closed_friday(today)
+    # Select independent ledgers; no positions, orders, gains or benchmark are carried over.
+    cutoff=indicators.last_closed_friday(today)
+    pilot=box.setdefault('pilot',w.new_state())
+    if mode=='daily' and retry and retry<OFFICIAL_START and today>=OFFICIAL_START:
+        box['status']='Rodage clos : aucune modification des résultats archivés';return
+    phase='pilot' if (today<OFFICIAL_START if mode=='daily' else cutoff<START_NOT_BEFORE) else 'paper'
+    state=box[phase];hold=state['positions']
     # Ne jamais reprendre une simulation préexistante à partir d'une source différente.
     if state['end'] and today>date.fromisoformat(state['end']):
-        box['status']='Test de 91 jours terminé';return
+        box['status']='Rodage terminé' if phase=='pilot' else 'Test de 91 jours terminé';return
     if mode=='diagnostic':diagnose(feed,box,today);return
     if not box['validated']:
         if not diagnose(feed,box,today):return
@@ -67,23 +85,27 @@ def run_mode(mode,box,feed,today,retry=None):
                     w.daily(state,session)
                 box['status']='Séance contrôlée · '+str(session)
             except Exception:
-                box['paper']=before;box['status']='Séance non traitée : prix incomplets ou plan périmé. Reprise dans l’ordre nécessaire.'
+                box[phase]=before;box['status']='Séance non traitée : prix incomplets ou plan périmé. Reprise dans l’ordre nécessaire.'
                 return
         if retry:return
-        if today.weekday()!=4 and (state['plan'] or today>=START_NOT_BEFORE):return
+        # Also seed European histories throughout pilot week, even when no orders were scheduled.
+        if today.weekday()!=4 and today>=START_NOT_BEFORE:return
+        if today<PILOT_START and today.weekday()!=4:return
         # Vendredi soir : première collecte de la clôture hebdomadaire.
         # En phase préparatoire, amorçage des historiques sans achat.
         seed=today.weekday()!=4
         end=today
         feed.stage(f.eu_symbols(today+timedelta(days=3),hold),end,seed=seed,max_calls=19)
-        box['status']='Collecte européenne préparatoire (aucun nouvel ordre)';return
+        if not state['plan']:box['status']='Collecte européenne préparatoire (aucun ordre sans plan préalable)'
+        return
     if mode not in ('stage','weekend'):raise ValueError('Mode invalide')
     if today.weekday() not in (5,6):raise ValueError('Collecte de week-end uniquement')
     target=f.eu_symbols(cutoff+timedelta(days=3),hold)
     feed.stage(target,cutoff,max_calls=20)
     count=sum(f.fresh(feed.eu_hist(t),t,cutoff) for t in target)
     box['status']=f'Collecte Europe : {count}/{len(target)} historiques récents'
-    if mode=='stage' or cutoff<START_NOT_BEFORE:return
+    if mode=='stage':return
+    if phase=='pilot' and cutoff+timedelta(days=3)!=PILOT_START:return
     if not f.fresh(feed.eu_hist(w.ETF),w.ETF,cutoff):
         box['status']='ETF DCAM indisponible : démarrage suspendu';return
     if state['plan'] and state['plan']['cutoff']==str(cutoff):return
@@ -93,9 +115,11 @@ def run_mode(mode,box,feed,today,retry=None):
             for missing in w.missing_sessions(state,today):
                 w.daily(state,date.fromisoformat(missing))
         with patch.object(data,'fetch_histories',feed.fetch_histories),patch.object(data,'fx_rate',feed.fx_rate):w.weekly(state,today)
-        scan=state['plan']['scan'];box['status']='Plan hebdomadaire figé · '+('couverture suffisante' if scan['entry_data_ok'] else 'achats actions suspendus (couverture/historique insuffisants)')
+        if phase=='pilot':
+            state['end']=str(PILOT_END)
+        scan=state['plan']['scan'];box['status']=('Plan de rodage figé' if phase=='pilot' else 'Plan du test officiel figé')+' · '+('couverture suffisante' if scan['entry_data_ok'] else 'achats actions suspendus (couverture/historique insuffisants)')
     except Exception:
-        box['paper']=before;box['status']='Plan non figé : source ou séances antérieures incomplètes'
+        box[phase]=before;box['status']='Plan non figé : source ou séances antérieures incomplètes'
 
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('mode',choices=['diagnostic','daily','stage','weekend']);parser.add_argument('--retry-date',type=date.fromisoformat);args=parser.parse_args()
@@ -111,7 +135,7 @@ def main():
     try:run_mode(args.mode,box,feed,today,args.retry_date)
     except Exception:box['status']='Traitement interrompu en sécurité : source/paramètres indisponibles'
     # Seul le ciphertext est transmis à GitHub. Les messages du fournisseur ne sortent pas.
-    save_box(box,password)
+    save_box(box,password,on=today)
     print('Traitement privé terminé. État chiffré sauvegardé; consulter le tableau de bord privé.')
     return 0
 if __name__=='__main__':sys.exit(main())
