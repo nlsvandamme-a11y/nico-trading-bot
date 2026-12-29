@@ -38,6 +38,36 @@ class WorldPaperTests(unittest.TestCase):
         old=copy.deepcopy(st)
         w.apply_session(st,MON,{},quote(100.),{"eu","us"})
         self.assertEqual(st,old)
+    def test_journal_pru_including_fees_and_partial_sales(self):
+        st=w.new_state()
+        def trade(day,side,qty,price,fee):
+            return dict(date=day,ticker=w.ETF,side=side,qty=qty,price=price,fee=fee,why="Test")
+        st["reserve_trades"]=[
+            trade("2026-12-28","BUY",10,100.,1.),
+            trade("2026-12-29","BUY",10,120.,1.2),
+            trade("2026-12-30","SELL",5,130.,.65),
+            trade("2026-12-31","BUY",5,90.,.45)]
+        st["reserve_qty"]=20
+        old=copy.deepcopy(st)
+        with patch.object(w,"simulated_open",return_value="2026-12-28T08:00:00+00:00"):
+            journal,pru=w.journal_details(st)
+        self.assertAlmostEqual(journal[-1]["pru_eur"],100.1)
+        self.assertAlmostEqual(journal[-2]["pru_eur"],110.11)
+        self.assertAlmostEqual(journal[-3]["pru_eur"],110.11)
+        self.assertAlmostEqual(journal[-3]["net_total"],649.35)
+        self.assertAlmostEqual(pru,(15*110.11+450.45)/20)
+        self.assertEqual(st,old)
+    def test_execution_reference_is_opening_not_intraday(self):
+        buy=dict(ticker=w.ETF,date="2026-12-28",side="BUY",why="Test")
+        sale=dict(ticker="AAPL",date="2026-12-29",side="SELL",why="stop-loss en séance")
+        self.assertEqual(w.execution_kind(buy),"opening")
+        self.assertEqual(w.execution_kind(sale),"intraday")
+        self.assertIsNone(w.simulated_open(sale))
+        try:import exchange_calendars
+        except ImportError:self.skipTest("Calendrier de bourse absent localement")
+        self.assertEqual(pd.Timestamp(w.simulated_open(buy)),pd.Timestamp("2026-12-28T08:00:00Z"))
+        self.assertEqual(pd.Timestamp(w.simulated_open(dict(buy,ticker="AAPL"))),pd.Timestamp("2026-12-28T14:30:00Z"))
+        self.assertEqual(pd.Timestamp(w.simulated_open(dict(buy,ticker="AAPL",date="2027-03-15"))),pd.Timestamp("2027-03-15T13:30:00Z"))
     def test_fund_action_with_etf_and_real_cash(self):
         st=empty_plan(w.new_state())
         w.apply_session(st,MON,{},quote(100.),{"eu","us"})
@@ -186,3 +216,4 @@ class WorldPaperTests(unittest.TestCase):
         self.assertEqual(st["trades"][-1]["price"],80.)
 
 if __name__=="__main__":unittest.main()
+
