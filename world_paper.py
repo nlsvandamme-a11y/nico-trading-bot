@@ -290,20 +290,68 @@ def drawdown(curve):
         peak=max(peak,x["value"]);result=min(result,x["value"]/peak-1)
     return result
 
+def execution_kind(trade):
+    """Le moteur utilise des OHLC journaliers : aucun horodatage intraday inventé."""
+    why=trade.get("why","")
+    if trade["ticker"]==ETF or trade["side"]=="BUY" or why=="gap sous stop" or "à l’ouverture" in why or why=="stop-loss" or "score inférieur à " in why or "cours sous la MM40" in why:
+        return "opening"
+    if why=="stop-loss en séance" or why.startswith("prise de bénéfices"):
+        return "intraday"
+    return "unknown"
+
+def simulated_open(trade):
+    """Heure théorique d'ouverture, pas heure réelle de passage d'un ordre."""
+    if execution_kind(trade)!="opening":return None
+    try:
+        import exchange_calendars as xc
+        t=trade["ticker"]
+        cal=xc.get_calendar("XAMS" if t.endswith(".AS") else "XPAR" if wr.market(t)=="eu" else "XNYS")
+        stamp=pd.Timestamp(trade["date"])
+        if not cal.is_session(stamp):return None
+        return cal.session_open(stamp).isoformat()
+    except Exception:
+        # L'indisponibilité d'une heure de référence ne doit pas bloquer la simulation.
+        return None
+
+def journal_details(state):
+    """Journal enrichi, coût moyen pondéré frais inclus, sans modifier l'état."""
+    trades=sorted(state["reserve_trades"]+state["trades"],key=lambda r:r["date"])
+    balances={}
+    details=[]
+    for trade in trades:
+        t=trade["ticker"];qty=trade["qty"];gross=trade["price"]*qty;fee=trade["fee"]
+        held,cost=balances.get(t,(0,0.))
+        if trade["side"]=="BUY":
+            net=gross+fee;held+=qty;cost+=net
+            pru=cost/held if held>0 else None
+        else:
+            net=gross-fee
+            pru=cost/held if held>=qty>0 else None
+            if pru is None:held,cost=0,0.
+            else:
+                held-=qty;cost=pru*held
+        balances[t]=(held,cost)
+        details.append({**trade,"pru_eur":pru,"net_total":net,
+                        "execution_kind":execution_kind(trade),"execution_at":simulated_open(trade)})
+    etf_qty,etf_cost=balances.get(ETF,(0,0.))
+    etf_pru=etf_cost/etf_qty if etf_qty>0 and etf_qty==state["reserve_qty"] else None
+    return list(reversed(details))[:50],etf_pru
+
 def report(state):
     eq=value(state);b=state["benchmark"];base=b["cash"]+b["qty"]*b["mark"];plan=state["plan"] or {}
-    positions=[{"ticker":t,"qty":p["qty"],"entry":p["entry"],"value":p["qty"]*p["last_price"],"stop":p["stop"],
+    journal,etf_pru=journal_details(state)
+    positions=[{"ticker":t,"qty":p["qty"],"entry":p["entry"],"pru_eur":p["cost"]/p["qty"] if p.get("cost") is not None and p["qty"]>0 else None,"value":p["qty"]*p["last_price"],"stop":p["stop"],
                 "half_taken":p.get("half_taken",False),"target_eur":p.get("target_eur")} for t,p in state["positions"].items()]
     return {"version":VERSION,"mode":"Simulation uniquement","start":state["start"],"end":state["end"],
             "as_of":state["processed"][-1] if state["processed"] else None,"initial":config.CAPITAL,
-            "equity":round(eq,2),"etf_value":round(reserve_value(state),2),"etf_qty":state["reserve_qty"],
+            "equity":round(eq,2),"etf_value":round(reserve_value(state),2),"etf_qty":state["reserve_qty"],"etf_pru":etf_pru,
             "cash":round(state["cash"],2),"stock_value":round(eq-state["cash"]-reserve_value(state),2),
             "benchmark":round(base,2),"perf":eq/config.CAPITAL-1,"benchmark_perf":base/config.CAPITAL-1,
             "drawdown":drawdown(state["equity"]),"benchmark_drawdown":drawdown(b["curve"]),
             "fees":round(sum(t["fee"] for t in state["trades"]+state["reserve_trades"]),2),"benchmark_fees":round(b["fee"],2),
             "curve":state["equity"],"benchmark_curve":b["curve"],"positions":positions,
             "plan":{"cutoff":plan.get("cutoff"),"scan":plan.get("scan"),"candidates":plan.get("candidates",[]),"pending":plan.get("pending",[])},
-            "journal":sorted(state["trades"]+state["reserve_trades"],key=lambda t:t["date"],reverse=True)[:50],
+            "journal":journal,
             "guard_active":eq<=state["peak"]*(1-config.DD_STOP)}
 
 def main():
@@ -317,3 +365,4 @@ def main():
     save_json(STATE,state);save_json(REPORT,report(state))
 
 if __name__=="__main__":main()
+

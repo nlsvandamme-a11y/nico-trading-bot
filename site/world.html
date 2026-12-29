@@ -21,7 +21,7 @@ main{padding:18px 14px calc(38px + env(safe-area-inset-bottom))}.panel{backgroun
 canvas{display:block;width:100%;height:174px}.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:8px 0}.legend .key{height:3px;vertical-align:middle}
 ul{padding-left:19px;margin:8px 0}li{margin:5px 0}.small{font-size:12px;color:var(--muted)}.warning{border-left:3px solid var(--gold);padding-left:12px}.tablewrap{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:right;padding:8px 3px;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-weight:500}.nowrap{white-space:nowrap}button{background:#24354e;border:1px solid #51637c;border-radius:7px;color:var(--ink);padding:8px 12px;font:inherit}
 
-.private-form{display:grid;gap:10px}.private-form input{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:#111b2b;font:inherit}.private-form button{min-height:44px}.private-form [hidden], [hidden]{display:none!important}
+.trade-card{padding:12px 0;border-bottom:1px solid #293751}.trade-card:last-child{border-bottom:0;padding-bottom:0}.trade-meta{margin:8px 0 0}.trade-meta>div{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:10px;padding:4px 0;align-items:start}.trade-meta dt{font-size:12px;color:var(--muted)}.trade-meta dd{margin:0;text-align:right;font-size:13px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.trade-meta dd.reason{color:var(--muted);font-size:12px}.etf-basis{font-size:12px;color:var(--muted);margin:7px 0 2px}.trade-card h3{font-size:15px}.private-form{display:grid;gap:10px}.private-form input{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:#111b2b;font:inherit}.private-form button{min-height:44px}.private-form [hidden], [hidden]{display:none!important}
 </style></head>
 <body><header><div><a class="back" href="classic.html">Ancien robot (V8)</a><h1>NICO · World + actions</h1><p class="status" id="status" role="status">Chargement du compte fictif…</p></div></header>
 <main>
@@ -32,10 +32,11 @@ ul{padding-left:19px;margin:8px 0}li{margin:5px 0}.small{font-size:12px;color:va
 <div class="grid"><div class="metric"><div class="muted">ETF seul · témoin</div><strong id="benchmark">—</strong><span id="benchperf" class="small"></span></div><div class="metric"><div class="muted">Écart robot / ETF</div><strong id="delta">—</strong><span id="deltapct" class="small"></span></div><div class="metric"><div class="muted">Repli maximal robot</div><strong id="dd">—</strong><span id="bdd" class="small"></span></div><div class="metric"><div class="muted">Frais simulés robot</div><strong id="fees">—</strong><span id="bfees" class="small"></span></div></div></section>
 <section class="panel"><h2>Évolution du capital</h2><div class="legend"><span><i class="key stock"></i>Robot hybride</span><span><i class="key etf"></i>ETF seul</span></div><canvas id="chart" role="img" aria-label="Comparaison des deux portefeuilles fictifs, en euros"></canvas><p class="muted" id="chartnote">Aucune séance simulée.</p></section>
 <section class="panel"><h2>Allocation actuelle</h2><div class="bar" aria-hidden="true"><span id="etfbar" class="etf"></span><span id="stockbar" class="stock"></span><span id="cashbar" class="cash"></span></div>
-<div class="line"><span><i class="key etf"></i>ETF World · DCAM</span><span class="right" id="etf">—</span></div><div class="line"><span><i class="key stock"></i>Actions</span><span class="right" id="stocks">—</span></div><div class="line"><span><i class="key cash"></i>Liquidités</span><span class="right" id="cash">—</span></div><p class="small" style="margin-top:10px">Amundi PEA Monde MSCI World · FR001400U5Q4. La réserve ETF n'est pas protégée par le seuil de repli des actions.</p></section>
+<div class="line"><span><i class="key etf"></i>ETF World · DCAM</span><span class="right" id="etf">—</span></div><p class="etf-basis" id="etfbasis" hidden></p><div class="line"><span><i class="key stock"></i>Actions</span><span class="right" id="stocks">—</span></div><div class="line"><span><i class="key cash"></i>Liquidités</span><span class="right" id="cash">—</span></div><p class="small" style="margin-top:10px">Amundi PEA Monde MSCI World · FR001400U5Q4. La réserve ETF n'est pas protégée par le seuil de repli des actions.</p></section>
+<section class="panel"><h2>Journal des opérations fictives</h2><div id="journal"><p class="muted">Aucune opération.</p></div></section>
 <section class="panel"><h2>Plan hebdomadaire</h2><p id="plan" class="muted">Aucun plan disponible.</p><h3>Actions · ordres prévus</h3><div id="pending"></div><h3 style="margin-top:14px">ETF · réserve World</h3><div id="etfplan"></div><details id="scandetail" style="margin-top:14px" hidden><summary style="color:var(--gold);cursor:pointer">Pourquoi les actions sont écartées ?</summary><div id="coverage" style="margin-top:8px"></div><p class="small" id="scanreason" style="margin-top:8px"></p><div id="filteraudit"></div></details><p id="guard" class="warning small" hidden></p></section>
 <section class="panel"><h2>Positions actions <span class="muted" id="positioncount"></span></h2><div id="positions"><p class="muted">Aucune position.</p></div></section>
-<section class="panel"><h2>Journal des opérations fictives</h2><div id="journal"><p class="muted">Aucune opération.</p></div></section>
+
 </div><section class="panel"><h2>Résultats historiques · premier comparatif</h2><p class="muted">2018 – 30/11/2026 · 20 000 € fictifs au départ · ETF CW8 comme proxy historique du World.</p><div class="tablewrap"><table><thead><tr><th>Stratégie</th><th>Capital final</th><th>Annualisé</th><th>Repli max.</th></tr></thead><tbody><tr><td>Hybride retenu</td><td>69 387 €</td><td class="pos">+14,98 %</td><td>−32,96 %</td></tr><tr><td>ETF seul</td><td>55 426 €</td><td>+12,12 %</td><td>−33,38 %</td></tr><tr><td>Robot sans ETF</td><td>37 858 €</td><td>+7,42 %</td><td>−9,37 %</td></tr></tbody></table></div><p class="small" style="margin-top:10px">Simulation rétrospective optimisée, 511 titres sur 558, composition actuelle des indices, fondamentaux/macro absents. Contrôle régional indépendant non testé dans ce comparatif. Aucune garantie de rendement futur. <a href="https://github.com/nlsvandamme-a11y/nico-trading-bot/pull/17">Méthode et résultats</a></p></section>
 <section class="panel"><h2>Choix de la prise de bénéfices</h2><p class="muted">Comparatif du 27/12/2026 · mêmes 511 actions, mêmes dates (2018–30/11/2026), même réserve World CW8 et mêmes frais.</p><div class="tablewrap"><table><thead><tr><th>Règle de sortie</th><th>Capital final</th><th>Annualisé</th><th>Repli max.</th></tr></thead><tbody><tr><td>+10 % · demi-vente (retenu)</td><td>69 864 €</td><td class="pos">+15,07 %</td><td>−32,96 %</td></tr><tr><td>Stop graphique dès +10 %, demi-vente +20 %</td><td>61 546 €</td><td class="pos">+13,44 %</td><td>−33,59 %</td></tr><tr><td>Demi-vente +20 %, suivi ATR</td><td>51 216 €</td><td class="pos">+11,13 %</td><td>−32,69 %</td></tr></tbody></table></div><p class="small" style="margin-top:10px">La règle retenue vend la moitié au premier des seuils objectif chartiste ou +10 % net de frais, puis suit le stop. Résultats rétrospectifs, pas de prévision. <a href="https://github.com/nlsvandamme-a11y/nico-trading-bot/pull/19">Détail du test</a></p></section>
 <section class="panel"><h2>Règles du test de 91 jours</h2><ul><li>Collecte Europe du vendredi au dimanche (API gratuite), puis plan figé le dimanche sur les bougies hebdomadaires et du dernier mois terminé : RSI &gt; 60, MM20 &gt; MM40, MACD positif, potentiel chartiste strictement supérieur à 10 %, score technique/momentum ≥ 80.</li><li>Actions S&amp;P 500, Nasdaq-100 et CAC 40. Une nouvelle ligne au maximum chaque semaine, quatre lignes simultanées.</li><li>Budget de départ de 5 000 € par ligne (25 % de la valorisation), maximum 7 500 €, divisé par deux en marché mixte. Les liquidités libres vont dans l’ETF World.</li><li>Stop initial : deux ATR hebdomadaires, distance plafonnée à 10 %. Demi-sortie à l'objectif graphique ou +10 % net de frais, puis stop suiveur hebdomadaire. Un gap peut dépasser le stop.</li><li>À −10 % depuis le sommet du compte global, arrêt des nouveaux achats d'actions ; l'ETF reste investi. Aucune limite garantie de perte.</li></ul><p class="small">Pour isoler la stratégie étudiée, les fondamentaux, Zonebourse et la macro ne participent pas à ce test. Frais simulés 0,1 % par ordre, sans spread, fiscalité ni délai de règlement. Un seul compte EUR fictif ; aucun transfert PEA/CTO réel. Données de marché sous réserve de disponibilité et d'autorisation d'utilisation.</p></section>
@@ -45,6 +46,8 @@ ul{padding-left:19px;margin:8px 0}li{margin:5px 0}.small{font-size:12px;color:va
 "use strict";
 const $=id=>document.getElementById(id);
 const eur=x=>Number(x).toLocaleString("fr-FR",{style:"currency",currency:"EUR",maximumFractionDigits:2});
+const unitEur=x=>Number(x).toLocaleString("fr-FR",{style:"currency",currency:"EUR",minimumFractionDigits:2,maximumFractionDigits:4});
+const integer=x=>Number(x).toLocaleString("fr-FR",{maximumFractionDigits:0});
 const pct=x=>(x>0?"+":"")+(100*x).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+" %";
 function set(id,s){$(id).textContent=s}
 function signed(id,v,fn){set(id,fn(v));$(id).classList.toggle("pos",v>0);$(id).classList.toggle("neg",v<0)}
@@ -65,6 +68,48 @@ function security(row,right,detail){
  if(info?.description)more.append(el("p",info.description,"small"));
  const a=el("a","Graphique externe Yahoo Finance","small");a.href="https://finance.yahoo.com/quote/"+encodeURIComponent(row.ticker)+"/chart/";a.target="_blank";a.rel="noopener noreferrer";more.append(a);
  node.firstElementChild.append(more);return node
+}
+function operationDate(r){
+ const day=typeof r.date==="string"?r.date.split("-").reverse().join("/"):"Date inconnue";
+ if(r.execution_at){
+   const stamp=new Date(r.execution_at);
+   if(Number.isFinite(stamp.getTime())){
+     const time=new Intl.DateTimeFormat("fr-FR",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(stamp);
+     return day+" · "+time+" (ouverture simulée, Paris)";
+   }
+ }
+ if(r.execution_kind==="opening"||r.side==="BUY"||r.ticker==="DCAM.PA"||r.why==="gap sous stop"||(r.why||"").includes("à l’ouverture")){
+   return day+" · ouverture simulée (heure non enregistrée)";
+ }
+ return day+" · heure exacte non disponible";
+}
+function etfBasis(d){
+ if(Number.isFinite(d.etf_pru)&&d.etf_pru>0)return d.etf_pru;
+ // Rapports antérieurs à cette version : reconstituer seulement les achats complets
+ // sans vente, si l'intégralité des parts présentes est justifiée.
+ const trades=(d.journal||[]).filter(r=>r.ticker==="DCAM.PA");
+ if((d.journal||[]).length<50 && trades.length && trades.every(r=>r.side==="BUY"&&Number.isFinite(r.price)&&Number.isFinite(r.fee)&&Number.isFinite(r.qty))
+   &&trades.reduce((n,r)=>n+r.qty,0)===d.etf_qty&&d.etf_qty>0)
+   return trades.reduce((n,r)=>n+r.qty*r.price+r.fee,0)/d.etf_qty;
+ return null;
+}
+function tradeCard(r){
+ const buy=r.side==="BUY",node=el("article",undefined,"trade-card");
+ node.append(el("h3",r.ticker+" · "+(buy?"Achat":"Vente"),buy?"pos":""));
+ const net=Number.isFinite(r.net_total)?r.net_total:Number.isFinite(r.fee)?r.qty*r.price+(buy?1:-1)*r.fee:null;
+ const lotOnly=!Number.isFinite(r.pru_eur)&&buy&&Number.isFinite(r.fee)&&r.qty>0;
+ const pru=Number.isFinite(r.pru_eur)?r.pru_eur:lotOnly?r.price+r.fee/r.qty:null;
+ const rows=[
+   ["Date et heure",operationDate(r)],
+   ["Quantité",integer(r.qty)+" titres"],
+   ["Cours d’exécution",unitEur(r.price)],
+   [lotOnly?"Prix d’achat unitaire frais inclus":buy?"PRU après achat (frais inclus)":"PRU avant vente (frais inclus)",pru===null?"Non disponible":unitEur(pru)],
+   [buy?"Montant total débité":"Montant net encaissé",net===null?"Non disponible":eur(net)],
+   ["Motif",r.why||"Non renseigné"]
+ ];
+ const dl=el("dl",undefined,"trade-meta");
+ rows.forEach(([label,v],i)=>{const line=el("div");line.append(el("dt",label),el("dd",v,i===5?"reason":""));dl.append(line);});node.append(dl);
+ return node;
 }
 function etfPreview(d,p){
  const node=$("etfplan");node.replaceChildren();
@@ -170,11 +215,12 @@ $("pilotarchive").hidden=!(official&&d.pilot_archive?.sessions);
 if(official&&d.pilot_archive?.sessions)set("pilotarchive","Rodage archivé : "+d.pilot_archive.sessions+" séance(s) · "+eur(d.pilot_archive.equity)+" · "+pct(d.pilot_archive.perf)+" · hors résultat officiel.");
 set("status",d.as_of?"Simulation · dernière séance "+d.as_of+" · fin "+d.end:d.start?"Plan préparé · début "+d.start:"Simulation non démarrée · 20 000 € virtuels en attente");set("equity",eur(d.equity));signed("perf",d.perf,pct);set("benchmark",eur(d.benchmark));signed("benchperf",d.benchmark_perf,pct);signed("delta",d.equity-d.benchmark,eur);signed("deltapct",d.perf-d.benchmark_perf,v=>pct(v).replace(" %"," pts"));set("dd",pct(d.drawdown));set("bdd","ETF : "+pct(d.benchmark_drawdown));set("fees",eur(d.fees));set("bfees","ETF : "+eur(d.benchmark_fees));
 for(const [key,val] of [["etf",d.etf_value],["stocks",d.stock_value],["cash",d.cash]]){set(key,eur(val)+" · "+(100*val/d.equity).toLocaleString("fr-FR",{maximumFractionDigits:1})+" %");$(key==="stocks"?"stockbar":key+"bar").style.width=Math.max(0,100*val/d.equity)+"%"}
+const basis=etfBasis(d);$("etfbasis").hidden=!(d.etf_qty>0);if(d.etf_qty>0)set("etfbasis",integer(d.etf_qty)+" parts · PRU (frais inclus) : "+(basis===null?"non disponible":unitEur(basis)));
 const p=d.plan||{};set("plan",p.cutoff?"Clôture du "+p.cutoff+" · "+(p.scan?.scanned??0)+"/"+(p.scan?.requested??0)+" actions analysées · "+(p.scan?.admissible??0)+" admissibles"+(p.scan?.entry_data_ok?(p.scan?.market_ready&&Object.values(p.scan.market_ready).some(ok=>!ok)?" · Marchés partiellement disponibles":""):" · Entrées suspendues : couverture / univers"):"Aucun plan disponible.");
 list("pending",p.pending||[],"Aucun ordre action en attente.",r=>security(r,r.side==="BUY"?"Achat simulé":"Vente simulée",r.why+" · "+r.qty+" titres"));
 etfPreview(d,p);scanDetails(p);
-set("positioncount","("+d.positions.length+"/4)");list("positions",d.positions,"Aucune position action.",r=>security(r,eur(r.value),r.qty+" titres · stop "+eur(r.stop)+(r.half_taken?" · demi-sortie effectuée":"")));
-list("journal",d.journal,"Aucune opération fictive.",r=>pair(r.ticker+" · "+(r.side==="BUY"?"Achat":"Vente"),eur(r.qty*r.price),r.date+" · "+r.qty+" titres · "+r.why));
+set("positioncount","("+d.positions.length+"/4)");list("positions",d.positions,"Aucune position action.",r=>security(r,eur(r.value),r.qty+" titres"+(Number.isFinite(r.pru_eur)?" · PRU "+unitEur(r.pru_eur)+" (frais inclus)":"")+" · stop "+eur(r.stop)+(r.half_taken?" · demi-sortie effectuée":"")));
+list("journal",d.journal,"Aucune opération fictive.",tradeCard);
 $("guard").hidden=!d.guard_active;if(d.guard_active)set("guard","Nouveaux achats d’actions suspendus : repli global de 10 % ou plus. L’ETF reste investi.");
 set("chartnote",d.as_of?d.curve.length+" séance(s) enregistrée(s) · valeur à la clôture":"Aucune séance simulée : rendement non mesurable.");draw(d)}
 let passphrase="";
@@ -207,3 +253,4 @@ $("lock").addEventListener("click",()=>{passphrase="";$("privatepassword").value
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).catch(()=>{});
 window.addEventListener("resize",()=>{if(current)draw(current)});$("reload").addEventListener("click",load);loadIdentities().finally(load);
 </script></body></html>
+
