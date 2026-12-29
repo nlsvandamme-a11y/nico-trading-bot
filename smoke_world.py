@@ -82,6 +82,21 @@ def main():
             assert "Rééquilibrage automatique" in page.locator("#etfplan").inner_text()
             page.evaluate("etfPreview({...current,start:null},current.plan)")
             assert "sans plan" in page.locator("#etfplan").inner_text()
+            # Compatibilité du journal avant et après le prochain rapport.
+            page.evaluate("""render({...current,etf_qty:3118,etf_value:20017.56,cash:6.12,
+              journal:[{ticker:'DCAM.PA',side:'BUY',qty:3118,price:6.406,fee:19.973908,
+              date:'2026-12-28',why:'Investir les liquidités disponibles'}]})""")
+            assert "6,4124" in page.locator("#etfbasis").inner_text()
+            assert page.locator("#journal .trade-meta > div").count()==6
+            assert "993,88" in page.locator("#journal").inner_text()
+            assert "heure non enregistrée" in page.locator("#journal").inner_text()
+            page.evaluate("""render({...current,etf_pru:6.412406,journal:[
+              {...current.journal[0],pru_eur:6.412406,execution_at:'2026-12-28T08:00:00+00:00',execution_kind:'opening'},
+              {ticker:'AAPL',side:'SELL',qty:2,price:100,fee:.2,pru_eur:90,execution_kind:'intraday',date:'2026-12-29',why:'stop-loss en séance'}]})""")
+            assert "09:00" in page.locator("#journal").inner_text()
+            assert "heure exacte non disponible" in page.locator("#journal").inner_text()
+            assert page.locator("#journal .trade-meta > div").count()==12
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             page.get_by_role("button",name="Verrouiller").click()
             page.get_by_label("Mot de passe privé NICO").wait_for()
             assert not page.locator("#privatecontent").is_visible()
@@ -89,3 +104,4 @@ def main():
             browser.close()
     finally:srv.shutdown();tmp.cleanup()
 if __name__=="__main__":main()
+
