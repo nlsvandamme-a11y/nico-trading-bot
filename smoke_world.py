@@ -30,6 +30,7 @@ def main():
             page.wait_for_function("document.querySelector('#equity').textContent.includes('20')")
             assert "non démarrée" in page.locator("#status").inner_text()
             assert "Aucune séance" in page.locator("#chartnote").inner_text()
+            assert "en attente de la première séance" in page.locator("#valuation-date").inner_text()
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             page.get_by_role("button",name="Actualiser les données").click()
             page.wait_for_function("document.querySelector('#equity').textContent.includes('20')")
@@ -66,6 +67,11 @@ def main():
                 page.wait_for_function("(id)=>{const r=document.getElementById(id).getBoundingClientRect();return r.top>=-1 && r.top<innerHeight-65}",arg=target)
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             assert "123,45" in page.locator("#equity").inner_text()
+            # Date réelle du dernier rapport, et non date de consultation.
+            page.evaluate("render({...current,as_of:'2027-01-04'})")
+            assert page.locator("#valuation-date").inner_text()=="Mise à jour : 04/01/2027 · clôture"
+            page.evaluate("render({...current,as_of:null})")
+            assert "en attente de la première séance" in page.locator("#valuation-date").inner_text()
             assert "Test officiel" in page.locator("#phaseheading").inner_text()
             assert "Rodage archivé : 4" in page.locator("#pilotarchive").inner_text()
             assert "achat fictif prévu" in page.locator("#etfplan").inner_text()
