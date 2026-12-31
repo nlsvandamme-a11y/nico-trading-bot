@@ -59,22 +59,29 @@ def diagnose(feed,box,today):
     box['status']='Diagnostic des quatre références et du change réussi' if ok else 'Diagnostic incomplet : aucune activation de la simulation'
     return ok
 
-def run_mode(mode,box,feed,today,retry=None):
+def daily_cutoff(now):
+    """Dernier jour ouvré pouvant être traité après 22 h UTC, même si le cron est retardé."""
+    day=now.date() if now.hour>=22 else now.date()-timedelta(days=1)
+    while day.weekday()>4:day-=timedelta(days=1)
+    return day
+
+def run_mode(mode,box,feed,today,retry=None,eligible_day=None):
     # Select independent ledgers; no positions, orders, gains or benchmark are carried over.
-    cutoff=indicators.last_closed_friday(today)
+    day=(retry or eligible_day or today) if mode=='daily' else today
+    cutoff=indicators.last_closed_friday(day)
     pilot=box.setdefault('pilot',w.new_state())
-    if mode=='daily' and retry and retry<OFFICIAL_START and today>=OFFICIAL_START:
+    if mode=='daily' and day<OFFICIAL_START<=today:
         box['status']='Rodage clos : aucune modification des résultats archivés';return
-    phase='pilot' if (today<OFFICIAL_START if mode=='daily' else cutoff<START_NOT_BEFORE) else 'paper'
+    phase='pilot' if (day<OFFICIAL_START if mode=='daily' else cutoff<START_NOT_BEFORE) else 'paper'
     state=box[phase];hold=state['positions']
     # Ne jamais reprendre une simulation préexistante à partir d'une source différente.
-    if state['end'] and today>date.fromisoformat(state['end']):
+    if state['end'] and day>date.fromisoformat(state['end']):
         box['status']='Rodage terminé' if phase=='pilot' else 'Test de 91 jours terminé';return
     if mode=='diagnostic':diagnose(feed,box,today);return
     if not box['validated']:
         if not diagnose(feed,box,today):return
     if mode=='daily':
-        session=retry or today
+        session=day
         if state['plan'] and session>=date.fromisoformat(state['start']):
             before=copy.deepcopy(state)
             try:
@@ -89,13 +96,13 @@ def run_mode(mode,box,feed,today,retry=None):
                 return
         if retry:return
         # Also seed European histories throughout pilot week, even when no orders were scheduled.
-        if today.weekday()!=4 and today>=START_NOT_BEFORE:return
-        if today<PILOT_START and today.weekday()!=4:return
+        if day.weekday()!=4 and day>=START_NOT_BEFORE:return
+        if day<PILOT_START and day.weekday()!=4:return
         # Vendredi soir : première collecte de la clôture hebdomadaire.
         # En phase préparatoire, amorçage des historiques sans achat.
-        seed=today.weekday()!=4
-        end=today
-        feed.stage(f.eu_symbols(today+timedelta(days=3),hold),end,seed=seed,max_calls=19)
+        seed=day.weekday()!=4
+        end=day
+        feed.stage(f.eu_symbols(day+timedelta(days=3),hold),end,seed=seed,max_calls=19)
         if not state['plan']:box['status']='Collecte européenne préparatoire (aucun ordre sans plan préalable)'
         return
     if mode not in ('stage','weekend'):raise ValueError('Mode invalide')
@@ -134,13 +141,13 @@ def main():
     password=os.environ.get('NICO_PRIVATE_PASSWORD','');td=os.environ.get('TWELVE_DATA_KEY','');eod=os.environ.get('EODHD_KEY','')
     if not(td and eod and len(password)>=24):print('Configuration requise : deux clés API et mot de passe privé aléatoire (24 caractères minimum).');return 2
     now=datetime.now(timezone.utc);today=now.date()
-    if args.retry_date and (args.mode!='daily' or args.retry_date>today):print('Date de reprise invalide.');return 2
-    if args.mode=='daily' and not args.retry_date and now.hour<22:print('Attendre la clôture de la séance (22 h UTC).');return 2
+    eligible_day=daily_cutoff(now) if args.mode=='daily' else None
+    if args.retry_date and (eligible_day is None or args.retry_date>eligible_day):print('Date de reprise invalide : séance pas encore clôturée ou mode incompatible.');return 2
     # Évite toute réinitialisation d'un état existant si le mot de passe a changé.
     try:box=read_box(password)
     except Exception:print('État chiffré inaccessible. Aucun fichier modifié.');return 2
     feed=f.FreeFeed(box,td,eod,now)
-    try:run_mode(args.mode,box,feed,today,args.retry_date)
+    try:run_mode(args.mode,box,feed,today,args.retry_date,eligible_day=eligible_day)
     except Exception:box['status']='Traitement interrompu en sécurité : source/paramètres indisponibles'
     # Seul le ciphertext est transmis à GitHub. Les messages du fournisseur ne sortent pas.
     save_box(box,password,on=today)
