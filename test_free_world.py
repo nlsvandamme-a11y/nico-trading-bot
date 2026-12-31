@@ -128,4 +128,66 @@ class PrivacyTests(unittest.TestCase):
         with patch.object(w,'daily',side_effect=fail):p.run_mode('daily',box,feed,date(2027,1,4))
         self.assertEqual(box['paper']['cash'],20000.)
 
+    def test_daily_cutoff_after_midnight_and_weekends(self):
+        for now,expected in [
+            (datetime(2026,12,30,22,45,tzinfo=timezone.utc),date(2026,12,30)),
+            (datetime(2026,12,31,0,1,tzinfo=timezone.utc),date(2026,12,30)),
+            (datetime(2026,12,31,21,59,tzinfo=timezone.utc),date(2026,12,30)),
+            (datetime(2026,12,31,22,0,tzinfo=timezone.utc),date(2026,12,31)),
+            (datetime(2027,1,1,0,15,tzinfo=timezone.utc),date(2026,12,31)),
+            (datetime(2027,1,9,0,15,tzinfo=timezone.utc),date(2027,1,8)),
+            (datetime(2027,1,11,8,tzinfo=timezone.utc),date(2027,1,8)),
+        ]:
+            with self.subTest(now=now):self.assertEqual(p.daily_cutoff(now),expected)
+    def test_delayed_daily_reconciles_closed_sessions_once(self):
+        now=datetime(2026,12,31,0,1,tzinfo=timezone.utc)
+        box=p.make_box();box['validated']=True
+        state=box['pilot']
+        state.update(start='2026-12-28',end='2027-01-03',plan={'cutoff':'2026-12-25','pending':[]})
+        feed=f.FreeFeed(box,'td','eod',now,fetch=lambda *a:[])
+        quote={'open':10.,'low':9.9,'high':10.2,'close':10.2,'fx':1.}
+        with patch.object(feed,'session',return_value=quote) as session,patch.object(feed,'stage'):
+            p.run_mode('daily',box,feed,now.date(),eligible_day=p.daily_cutoff(now))
+            self.assertEqual(state['processed'],['2026-12-28','2026-12-29','2026-12-30'])
+            self.assertEqual(w.report(state)['as_of'],'2026-12-30')
+            self.assertEqual(box['status'],'Séance contrôlée · 2026-12-30')
+            self.assertGreater(state['reserve_qty'],0)
+            count=session.call_count;cash=state['cash'];trades=list(state['reserve_trades'])
+            p.run_mode('daily',box,feed,now.date(),eligible_day=p.daily_cutoff(now))
+            self.assertEqual(session.call_count,count)
+            self.assertEqual(state['cash'],cash);self.assertEqual(state['reserve_trades'],trades)
+            self.assertEqual(state['processed'],['2026-12-28','2026-12-29','2026-12-30'])
+            self.assertFalse(box['paper']['processed'])
+    def test_delayed_friday_collection_targets_friday(self):
+        now=datetime(2027,1,9,1,tzinfo=timezone.utc)
+        box=p.make_box();box['validated']=True
+        feed=f.FreeFeed(box,'td','eod',now,fetch=lambda *a:[])
+        with patch.object(feed,'stage') as stage,patch.object(f,'eu_symbols',return_value=['DCAM.PA']) as symbols:
+            p.run_mode('daily',box,feed,now.date(),eligible_day=p.daily_cutoff(now))
+            symbols.assert_called_once_with(date(2027,1,11),{})
+            stage.assert_called_once_with(['DCAM.PA'],date(2027,1,8),seed=False,max_calls=19)
+    def test_automatic_delay_cannot_reopen_pilot_after_official_start(self):
+        now=datetime(2027,1,4,8,tzinfo=timezone.utc)
+        box=p.make_box();box['validated']=True
+        feed=f.FreeFeed(box,'td','eod',now,fetch=lambda *a:[])
+        with patch.object(w,'daily') as daily,patch.object(feed,'stage') as stage:
+            p.run_mode('daily',box,feed,now.date(),eligible_day=p.daily_cutoff(now))
+            daily.assert_not_called();stage.assert_not_called()
+        self.assertIn('Rodage clos',box['status'])
+    def test_main_passes_previous_closed_date_and_rejects_unclosed_retry(self):
+        now=datetime(2026,12,31,0,1,tzinfo=timezone.utc)
+        box=p.make_box()
+        env={'NICO_PRIVATE_PASSWORD':PASSWORD,'TWELVE_DATA_KEY':'td-test','EODHD_KEY':'eod-test'}
+        with patch.dict(p.os.environ,env),patch.object(p,'datetime') as clock,patch.object(p,'read_box',return_value=box) as read,patch.object(p,'save_box') as save,patch.object(p,'run_mode') as mode:
+            clock.now.return_value=now
+            with patch.object(p.sys,'argv',['private_world.py','daily']):
+                self.assertEqual(p.main(),0)
+                self.assertEqual(mode.call_args.kwargs['eligible_day'],date(2026,12,30))
+                self.assertEqual(mode.call_args.args[3],date(2026,12,31))
+                self.assertEqual(save.call_args.kwargs['on'],date(2026,12,31))
+            read.reset_mock();mode.reset_mock()
+            with patch.object(p.sys,'argv',['private_world.py','daily','--retry-date','2026-12-31']):
+                self.assertEqual(p.main(),2)
+                read.assert_not_called();mode.assert_not_called()
+
 if __name__=='__main__':unittest.main()
